@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <UserSecretsId>serenity-host</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Serenity.Automations\Serenity.Automations.csproj" />
+    <ProjectReference Include="..\Serenity.Providers.HomeAssistant\Serenity.Providers.HomeAssistant.csproj" />
+  </ItemGroup>
+
+</Project>

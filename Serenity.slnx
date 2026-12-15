@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/deploy/">
+    <File Path="deploy/deploy.ps1" />
+    <File Path="deploy/serenity.service" />
+  </Folder>
+  <Project Path="src/Serenity.Core/Serenity.Core.csproj" />
+  <Project Path="src/Serenity.Providers.HomeAssistant/Serenity.Providers.HomeAssistant.csproj" />
+  <Project Path="src/Serenity.Discover/Serenity.Discover.csproj" />
+  <Project Path="src/Serenity.Model/Serenity.Model.csproj" />
+  <Project Path="src/Serenity.Automations/Serenity.Automations.csproj" />
+  <Project Path="src/Serenity.Host/Serenity.Host.csproj" />
+</Solution>

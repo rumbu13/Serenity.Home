@@ -1,0 +1,17 @@
+[Unit]
+Description=Serenity house model
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/serenity
+ExecStart=/opt/serenity/Serenity.Host
+Environment=DOTNET_ENVIRONMENT=Production
+# Secrets, e.g. Serenity__Providers__HomeAssistant__Token=...
+EnvironmentFile=-/etc/serenity/serenity.env
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

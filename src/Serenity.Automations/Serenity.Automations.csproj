@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Serenity.Model\Serenity.Model.csproj" />
+  </ItemGroup>
+
+</Project>

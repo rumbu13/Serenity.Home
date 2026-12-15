@@ -1,0 +1,9 @@
+artifacts/
+bin/
+obj/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+appsettings.*.local.json

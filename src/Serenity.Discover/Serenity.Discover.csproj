@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <!-- Must NOT reference Serenity.Model or Serenity.Automations: discovery has to run while they are broken. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Serenity.Core\Serenity.Core.csproj" />
+    <ProjectReference Include="..\Serenity.Providers.HomeAssistant\Serenity.Providers.HomeAssistant.csproj" />
+  </ItemGroup>
+
+</Project>
