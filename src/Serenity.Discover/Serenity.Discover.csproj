@@ -2,7 +2,14 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Same secrets as Serenity.Host, so each source is configured once. -->
+    <UserSecretsId>serenity-host</UserSecretsId>
   </PropertyGroup>
+
+  <!-- Configuration, user-secrets, DI, logging and HTTP come with the shared framework: no NuGet packages needed. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 
   <!-- Must NOT reference Serenity.Model or Serenity.Automations: discovery has to run while they are broken. -->
   <ItemGroup>

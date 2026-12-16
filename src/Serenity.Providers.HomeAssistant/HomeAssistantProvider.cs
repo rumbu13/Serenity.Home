@@ -8,6 +8,9 @@ namespace Serenity.Providers.HomeAssistant;
 /// <summary>Discovers everything Home Assistant exposes and reports it in the common representation.</summary>
 public sealed class HomeAssistantProvider(IHAClient client) : IProvider
 {
+    /// <inheritdoc/>
+    public string Name => "HomeAssistant";
+
     public async Task<IReadOnlyList<ThingInfo>> DiscoverAsync(CancellationToken cancellationToken)
     {
         await client.ConnectAsync(cancellationToken).ConfigureAwait(false);

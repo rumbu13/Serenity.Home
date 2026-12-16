@@ -1,0 +1,141 @@
+namespace Serenity.Discover.Generation;
+
+/// <summary>
+/// Builds the code tree: who is under whom (containment relations), which root parentless Things go to, which parents
+/// absorb their only main child, and the C# name of every node.
+/// </summary>
+internal static class ModelTree
+{
+    /// <summary>Builds the tree. Returns the Things directly under each root, by root name.</summary>
+    public static Dictionary<string, List<ModelNode>> Build(IReadOnlyList<ModelNode> nodes, Diagnostics diagnostics)
+    {
+        Dictionary<string, ModelNode> byId = new(StringComparer.Ordinal);
+        foreach (ModelNode node in nodes)
+        {
+            if (!byId.TryAdd(node.Info.Id, node))
+            {
+                diagnostics.Error($"Duplicate Thing id '{node.Info.Id}' (providers {byId[node.Info.Id].Provider} and {node.Provider}).");
+            }
+        }
+
+        foreach (ModelNode node in nodes)
+        {
+            PlaceUnderParent(node, byId, diagnostics);
+        }
+
+        DetectCycles(nodes, diagnostics);
+
+        foreach (ModelNode node in nodes)
+        {
+            node.Parent?.Children.Add(node);
+        }
+
+        foreach (ModelNode node in nodes)
+        {
+            AbsorbMainChild(node);
+        }
+
+        Dictionary<string, List<ModelNode>> roots = new(StringComparer.Ordinal);
+        foreach (ModelNode node in nodes.Where(n => n.Parent is null))
+        {
+            node.Root = GenerationRules.RootFor(node.Info.Kind, node.Provider);
+            if (!roots.TryGetValue(node.Root, out List<ModelNode>? members))
+            {
+                roots[node.Root] = members = [];
+            }
+
+            members.Add(node);
+        }
+
+        foreach (ModelNode node in nodes)
+        {
+            node.Identifier = Naming.Pascal(StripAncestorPrefix(node));
+        }
+
+        return roots;
+    }
+
+    // The first containment relation (in rule order) whose target exists decides the parent.
+    private static void PlaceUnderParent(ModelNode node, Dictionary<string, ModelNode> byId, Diagnostics diagnostics)
+    {
+        foreach (string relation in GenerationRules.ContainmentRelations)
+        {
+            string? target = node.Info.Relations.FirstOrDefault(r => r.Name == relation)?.Target;
+            if (target is null)
+            {
+                continue;
+            }
+
+            if (!byId.TryGetValue(target, out ModelNode? parent))
+            {
+                diagnostics.Warn($"{node.Info.Id}: '{relation}' points to unknown Thing '{target}'; ignored.");
+                continue;
+            }
+
+            node.Parent = parent;
+            node.ParentRelation = relation;
+            break;
+        }
+
+        // An entity can be in another area than its device; code follows the device, so say so.
+        if (node.ParentRelation == "device"
+            && node.Info.Relations.FirstOrDefault(r => r.Name == "area")?.Target is { } ownArea
+            && node.Parent!.Info.Relations.FirstOrDefault(r => r.Name == "area")?.Target is { } deviceArea
+            && ownArea != deviceArea)
+        {
+            diagnostics.Warn($"{node.Info.Id}: in area '{ownArea}' but its device is in '{deviceArea}'; placed under the device.");
+        }
+    }
+
+    private static void DetectCycles(IReadOnlyList<ModelNode> nodes, Diagnostics diagnostics)
+    {
+        foreach (ModelNode node in nodes)
+        {
+            HashSet<ModelNode> seen = [node];
+            for (ModelNode? current = node.Parent; current is not null; current = current.Parent)
+            {
+                if (!seen.Add(current))
+                {
+                    diagnostics.Error($"Containment cycle through '{node.Info.Id}'; check its relations.");
+                    node.Parent = null;
+                    break;
+                }
+            }
+        }
+    }
+
+    // A parent without members of its own absorbs its only main child, when the child came through a collapsible relation
+    // and has no children itself: device "Ceiling Light" + entity light.ceiling → one node with the light's members.
+    private static void AbsorbMainChild(ModelNode node)
+    {
+        List<ModelNode> main = [.. node.Children.Where(c => !c.IsSecondary)];
+        if (main is not [{ } only]
+            || only.Children.Count > 0
+            || only.ParentRelation is not { } relation
+            || !GenerationRules.CollapsibleRelations.Contains(relation)
+            || node.Info.Properties.Count > 0
+            || node.Info.Commands.Count > 0
+            || node.Info.Events.Count > 0)
+        {
+            return;
+        }
+
+        node.Absorbed = only;
+        node.Children.Remove(only);
+    }
+
+    // "Ceiling Light Temperature" under "Ceiling Light" → "Temperature"; tried against each ancestor, nearest first.
+    private static string StripAncestorPrefix(ModelNode node)
+    {
+        for (ModelNode? ancestor = node.Parent; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            string stripped = Naming.StripPrefix(node.DisplayName, ancestor.DisplayName);
+            if (!ReferenceEquals(stripped, node.DisplayName) && stripped != node.DisplayName)
+            {
+                return stripped;
+            }
+        }
+
+        return node.DisplayName;
+    }
+}
