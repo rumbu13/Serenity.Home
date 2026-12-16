@@ -23,6 +23,8 @@ public static class SerenityServiceCollectionExtensions
         services.TryAddSingleton<TModel>();
         services.TryAddSingleton(sp => new ModelHandle(sp.GetRequiredService<TModel>()));
         services.TryAddSingleton<INotifier, LogNotifier>();
+        services.AddOptions<LocationOptions>();
+        services.TryAddSingleton<Schedule>();
         services.AddHostedService<SerenityRuntime>();
         return services;
     }

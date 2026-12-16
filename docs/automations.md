@@ -84,6 +84,52 @@ window.State.WhenOn(ct => NotifyAsync("Window open for 10 minutes", ct), @for: T
 **What never triggers:** the first values after the Host starts, and a value coming back unchanged after a gap (HA
 restart, dropped connection, a device briefly unavailable).
 
+## Time
+
+Take `Schedule` in the constructor:
+
+```csharp
+public sealed class Mornings(SerenityModel model, Schedule schedule) : IAutomation
+{
+    public void Start()
+    {
+        schedule.Daily(new(6, 30), model.Climates.LivingRoomThermostat.SetTemperature(21));
+        schedule.Daily(new(9, 0), WeekendBreakfastAsync, days: [DayOfWeek.Saturday, DayOfWeek.Sunday]);
+        schedule.AtSunset(model.Lights.Porch.TurnOn(), offset: TimeSpan.FromMinutes(-15));
+        schedule.AtSunrise(model.Lights.Porch.TurnOff());
+        schedule.Every(TimeSpan.FromMinutes(5), CheckBatteriesAsync);
+    }
+}
+```
+
+| Trigger | Runs |
+|---|---|
+| `Daily(time, action, days?)` | every day at a local time, or only on the given days |
+| `Every(interval, action)` | every interval, first one interval from start (default mode `Ignore`: no overlap) |
+| `AtSunrise(action, offset?)` / `AtSunset(action, offset?)` | at sunrise/sunset, `offset` before (negative) or after |
+
+Also `schedule.Now` (house time), `schedule.Sunrise()`, `schedule.Sunset()` and `schedule.IsDark()` for conditions:
+
+```csharp
+motion.State.WhenOn(async ct =>
+{
+    if (!schedule.IsDark()) return;
+    await light.TurnOnAsync(brightnessPct: 30, cancellationToken: ct);
+});
+```
+
+Times are in `Serenity:Location:TimeZone` (`Europe/Bucharest` in the Host's appsettings), so an LXC running in UTC
+still runs 07:00 at 07:00. Daylight saving: a time skipped in spring runs right after the gap, a time repeated in
+autumn runs once. Sunrise and sunset are computed from `Serenity:Location:Latitude` and `Longitude` (no HA needed,
+about a minute of accuracy); set them once:
+
+```sh
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Location:Latitude" "44.43"
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Location:Longitude" "26.10"
+```
+
+Without them, `AtSunrise`/`AtSunset` fail when the automation starts, with a message saying so.
+
 ## Actions
 
 Every command comes in two forms:
@@ -200,7 +246,5 @@ logger.LogInformation("Hallway: motion {State}, light {Light}", motion.State.Val
 
 ## Not there yet
 
-- Time triggers (every day at 07:00, every 5 minutes). Until then, the HA `sun` entity's state changes or an HA
-  `input_datetime`/time-pattern automation feeding an `input_boolean` can serve as a trigger.
 - Connectors for Proxmox, UniFi, Emby and BNR.
 - ntfy notifications on command failures (they are logged).

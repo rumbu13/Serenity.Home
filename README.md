@@ -89,7 +89,9 @@ public sealed class HallwayLight(SerenityModel model) : IAutomation
 }
 ```
 
-Triggers: `WhenOn`, `WhenOff`, `WhenOver`, `WhenUnder`, `When(condition, ...)`, `WhenChanged`, and `When` on events
+Time triggers come from `Schedule` (`Daily`, `Every`, `AtSunrise`, `AtSunset`); sunrise/sunset need
+`Serenity:Location:Latitude`/`Longitude` in user-secrets. Triggers: `WhenOn`, `WhenOff`, `WhenOver`, `WhenUnder`,
+`When(condition, ...)`, `WhenChanged`, and `When` on events
 (`emby.PlaybackStarted.When(...)`). Each takes a command or an async action, an optional `@for`, and a run mode
 (`Restart` by default, `Ignore`, `Parallel`). The first values after startup never trigger, and neither does a value
 coming back unchanged after a dropped connection. Inside actions use the `…Async` form of a command

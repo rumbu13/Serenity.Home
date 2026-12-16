@@ -1,4 +1,5 @@
 using System.Reflection;
+using Serenity.Automation;
 using Serenity.Automations;
 using Serenity.Model;
 using Serenity.Providers.HomeAssistant;
@@ -11,7 +12,8 @@ builder.Configuration.AddUserSecrets(Assembly.GetExecutingAssembly(), optional: 
 
 builder.Services
     .AddSerenityRuntime<SerenityModel>()
-    .AddAutomations<AutomationsMarker>();
+    .AddAutomations<AutomationsMarker>()
+    .Configure<LocationOptions>(builder.Configuration.GetSection("Serenity:Location"));
 
 // A connector runs only when its provider is configured.
 IConfigurationSection homeAssistant = builder.Configuration.GetSection("Serenity:Providers:HomeAssistant");
