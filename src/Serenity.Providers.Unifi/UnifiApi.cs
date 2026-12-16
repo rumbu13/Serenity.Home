@@ -4,12 +4,15 @@ using System.Text.Json;
 namespace Serenity.Providers.Unifi;
 
 /// <summary>
-/// Minimal client for the UniFi Network integration API (<c>/proxy/network/integration/v1</c>), authenticated with an API key.
+/// Minimal client for the UniFi Network API, authenticated with an API key: the integration API
+/// (<c>/proxy/network/integration/v1</c>) and, for what it doesn't expose yet (known clients), the classic API
+/// (<c>/proxy/network/api</c>).
 /// </summary>
 internal sealed class UnifiApi
 {
     private const int PageSize = 200;
     private readonly HttpClient _http;
+    private readonly Uri _classic;
 
     public UnifiApi(IHttpClientFactory httpClientFactory, UnifiOptions options)
     {
@@ -20,6 +23,7 @@ internal sealed class UnifiApi
 
         _http = httpClientFactory.CreateClient(options.IgnoreCertificateErrors ? UnifiHttp.Insecure : UnifiHttp.Validating);
         _http.BaseAddress = new Uri(options.BaseUri, "/proxy/network/integration/v1/");
+        _classic = new Uri(options.BaseUri, "/proxy/network/api/");
         _http.DefaultRequestHeaders.Add("X-API-KEY", options.ApiKey);
     }
 
@@ -34,6 +38,15 @@ internal sealed class UnifiApi
         }
 
         return await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>GETs a list from the classic API (items in <c>data</c>), e.g. <c>s/default/rest/user</c>.</summary>
+    public async Task<List<JsonElement>> GetClassicAsync(string path, CancellationToken cancellationToken)
+    {
+        JsonElement result = await GetAsync(new Uri(_classic, path).AbsoluteUri, cancellationToken).ConfigureAwait(false);
+        return result.TryGetProperty("data", out JsonElement data) && data.ValueKind == JsonValueKind.Array
+            ? [.. data.EnumerateArray().Select(i => i.Clone())]
+            : [];
     }
 
     /// <summary>GETs every page of a list (<c>offset</c>/<c>limit</c>, items in <c>data</c>).</summary>
