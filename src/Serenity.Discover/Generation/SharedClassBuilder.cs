@@ -35,7 +35,7 @@ internal static class SharedClassBuilder
 
             if (classNames.TryGetValue(fullName, out string? otherKind))
             {
-                diagnostics.Error($"{group.Key.Provider}: kinds '{otherKind}' and '{group.Key.Kind}' both become class '{name}'.");
+                diagnostics.Error($"{group.Key.Provider}: kinds '{otherKind}' and '{group.Key.Kind}' both become class '{name}'.", [.. group.Select(n => n.Info.Id).Take(1)]);
                 continue;
             }
 
@@ -64,7 +64,7 @@ internal static class SharedClassBuilder
             .GroupBy(x => x.Property.Name, StringComparer.Ordinal))
         {
             string? type = SameType(
-                property.Select(x => (x.Thing.Id, types.Render(x.Property.Type, $"{x.Thing.Id}.{property.Key}"))),
+                property.Select(x => (x.Thing.Id, types.Render(x.Property.Type, x.Thing.Id, property.Key))),
                 $"{shared.Provider} kind '{shared.Kind}', property '{property.Key}'",
                 diagnostics);
 
@@ -92,7 +92,7 @@ internal static class SharedClassBuilder
             {
                 string where = $"{shared.Provider} kind '{shared.Kind}', command '{command.Key}', parameter '{parameter.Key}'";
                 string? type = SameType(
-                    parameter.Select(x => (x.ThingId, types.Render(x.Parameter.Type, $"{x.ThingId}.{command.Key}({parameter.Key})"))),
+                    parameter.Select(x => (x.ThingId, types.Render(x.Parameter.Type, x.ThingId, $"{command.Key}({parameter.Key})"))),
                     where,
                     diagnostics);
 
@@ -117,7 +117,7 @@ internal static class SharedClassBuilder
             .GroupBy(x => x.Event.Name, StringComparer.Ordinal))
         {
             string? payload = SameType(
-                @event.Select(x => (x.Thing.Id, x.Event.Payload is null ? "(none)" : types.Render(x.Event.Payload, $"{x.Thing.Id}.{@event.Key}"))),
+                @event.Select(x => (x.Thing.Id, x.Event.Payload is null ? "(none)" : types.Render(x.Event.Payload, x.Thing.Id, @event.Key))),
                 $"{shared.Provider} kind '{shared.Kind}', event '{@event.Key}'",
                 diagnostics);
 
@@ -156,7 +156,9 @@ internal static class SharedClassBuilder
             {
                 diagnostics.Error(
                     $"{where}: '{Short(first.Value.Type)}' on {first.Value.ThingId} but '{Short(type)}' on {thingId}. " +
-                    "One kind must have one shape; refine the kind in the provider.");
+                    "One kind must have one shape; refine the kind in the provider.",
+                    first.Value.ThingId,
+                    thingId);
                 return null;
             }
         }

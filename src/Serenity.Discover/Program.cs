@@ -8,7 +8,7 @@ using Serenity.Discovery;
 using Serenity.Providers.HomeAssistant;
 
 // Runs every provider's discovery and regenerates src/Serenity.Model/Generated.
-// Usage: dotnet run --project src/Serenity.Discover [-- --output <folder>]
+// Usage: dotnet run --project src/Serenity.Discover [-- --output <folder>] [--report <file.html>]
 // Configuration: src/Serenity.Host/appsettings.json, then the Host's user-secrets, then environment variables.
 using CancellationTokenSource cts = new();
 Console.CancelKeyPress += (_, e) =>
@@ -44,21 +44,26 @@ foreach (IProvider source in provider.GetServices<IProvider>())
     discovered.Add(new ProviderThings(source.Name, things));
 }
 
-GenerationResult result = ModelGenerator.Generate(discovered);
+GenerationResult result = ModelGenerator.Generate(discovered, DateTimeOffset.Now);
 
-foreach (string warning in result.Warnings)
+// The report is written on every run, also (especially) when there are errors.
+string report = configuration["report"] ?? Path.Combine(repositoryRoot, "artifacts", "discover", "report.html");
+Directory.CreateDirectory(Path.GetDirectoryName(report)!);
+await File.WriteAllTextAsync(report, result.Report, cts.Token);
+
+foreach (Diagnostic warning in result.Warnings)
 {
-    Console.WriteLine($"warning: {warning}");
+    Console.WriteLine($"warning: {warning.Message}");
 }
 
-if (result.Errors.Count > 0)
+foreach (Diagnostic error in result.Errors)
 {
-    foreach (string error in result.Errors)
-    {
-        Console.Error.WriteLine($"error: {error}");
-    }
+    Console.Error.WriteLine($"error: {error.Message}");
+}
 
-    Console.Error.WriteLine($"{result.Errors.Count} error(s); nothing was written.");
+if (result.HasErrors)
+{
+    Console.Error.WriteLine($"{result.Errors.Count()} error(s); nothing was written. Report: {new Uri(report)}");
     return 1;
 }
 
@@ -70,4 +75,5 @@ foreach (string line in result.Summary)
 }
 
 Console.WriteLine($"Wrote {result.Files.Count} files to {output}. Review the diff and commit.");
+Console.WriteLine($"Report: {new Uri(report)}");
 return 0;

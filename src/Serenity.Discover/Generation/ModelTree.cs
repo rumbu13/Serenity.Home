@@ -14,7 +14,7 @@ internal static class ModelTree
         {
             if (!byId.TryAdd(node.Info.Id, node))
             {
-                diagnostics.Error($"Duplicate Thing id '{node.Info.Id}' (providers {byId[node.Info.Id].Provider} and {node.Provider}).");
+                diagnostics.Error($"Duplicate Thing id '{node.Info.Id}' (providers {byId[node.Info.Id].Provider} and {node.Provider}).", node.Info.Id);
             }
         }
 
@@ -68,7 +68,7 @@ internal static class ModelTree
 
             if (!byId.TryGetValue(target, out ModelNode? parent))
             {
-                diagnostics.Warn($"{node.Info.Id}: '{relation}' points to unknown Thing '{target}'; ignored.");
+                diagnostics.Warn($"{node.Info.Id}: '{relation}' points to unknown Thing '{target}'; ignored.", node.Info.Id);
                 continue;
             }
 
@@ -83,7 +83,7 @@ internal static class ModelTree
             && node.Parent!.Info.Relations.FirstOrDefault(r => r.Name == "area")?.Target is { } deviceArea
             && ownArea != deviceArea)
         {
-            diagnostics.Warn($"{node.Info.Id}: in area '{ownArea}' but its device is in '{deviceArea}'; placed under the device.");
+            diagnostics.Warn($"{node.Info.Id}: in area '{ownArea}' but its device is in '{deviceArea}'; placed under the device.", node.Info.Id, node.Parent.Info.Id);
         }
     }
 
@@ -96,7 +96,7 @@ internal static class ModelTree
             {
                 if (!seen.Add(current))
                 {
-                    diagnostics.Error($"Containment cycle through '{node.Info.Id}'; check its relations.");
+                    diagnostics.Error($"Containment cycle through '{node.Info.Id}'; check its relations.", node.Info.Id);
                     node.Parent = null;
                     break;
                 }

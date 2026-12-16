@@ -3,11 +3,15 @@ namespace Serenity.Discover.Generation;
 /// <summary>Collects warnings and errors during a run, so all problems are reported at once.</summary>
 internal sealed class Diagnostics
 {
-    public List<string> Warnings { get; } = [];
+    public List<Diagnostic> All { get; } = [];
 
-    public List<string> Errors { get; } = [];
+    public IEnumerable<Diagnostic> Errors => All.Where(d => d.IsError);
 
-    public void Warn(string message) => Warnings.Add(message);
+    public IEnumerable<Diagnostic> Warnings => All.Where(d => !d.IsError);
 
-    public void Error(string message) => Errors.Add(message);
+    public bool HasErrors => All.Any(d => d.IsError);
+
+    public void Warn(string message, params IReadOnlyList<string> thingIds) => All.Add(new Diagnostic(false, message, thingIds));
+
+    public void Error(string message, params IReadOnlyList<string> thingIds) => All.Add(new Diagnostic(true, message, thingIds));
 }

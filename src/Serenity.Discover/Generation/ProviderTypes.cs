@@ -47,8 +47,11 @@ internal sealed class ProviderTypes(string provider, Diagnostics diagnostics)
 
     /// <summary>The C# type of a value, registering any enumeration or record it uses.</summary>
     /// <param name="type">The value type.</param>
-    /// <param name="where">Where the type is used, for error messages.</param>
-    public string Render(ValueInfo type, string where) => type switch
+    /// <param name="thingId">The Thing that uses it, for error messages.</param>
+    /// <param name="member">The member that uses it, for error messages.</param>
+    public string Render(ValueInfo type, string thingId, string member) => Render(type, new Usage(thingId, member));
+
+    private string Render(ValueInfo type, Usage where) => type switch
     {
         ValueInfo.Primitive p => s_aliases[p.Type],
         ValueInfo.Enumeration e => RegisterEnumeration(e, where),
@@ -62,14 +65,14 @@ internal sealed class ProviderTypes(string provider, Diagnostics diagnostics)
     /// <summary>Makes a rendered type nullable (once).</summary>
     public static string Nullable(string rendered) => rendered.EndsWith('?') ? rendered : rendered + "?";
 
-    private string RegisterEnumeration(ValueInfo.Enumeration enumeration, string where)
+    private string RegisterEnumeration(ValueInfo.Enumeration enumeration, Usage where)
     {
         string name = Naming.Pascal(enumeration.Name);
         if (Enumerations.TryGetValue(name, out IReadOnlyList<string>? existing))
         {
             if (!existing.SequenceEqual(enumeration.Values, StringComparer.Ordinal))
             {
-                diagnostics.Error($"{Provider}: enumeration '{name}' is defined twice with different values (again at {where}).");
+                diagnostics.Error($"{Provider}: enumeration '{name}' is defined twice with different values (again at {where}).", where.ThingId);
             }
         }
         else
@@ -80,12 +83,12 @@ internal sealed class ProviderTypes(string provider, Diagnostics diagnostics)
         return $"global::{Namespace}.{name}";
     }
 
-    private string RegisterRecord(ValueInfo.Record record, string where, HashSet<string> inProgress)
+    private string RegisterRecord(ValueInfo.Record record, Usage where, HashSet<string> inProgress)
     {
         string name = Naming.Pascal(record.Name);
         if (!inProgress.Add(name))
         {
-            diagnostics.Error($"{Provider}: record '{name}' contains itself (at {where}); records may not be recursive.");
+            diagnostics.Error($"{Provider}: record '{name}' contains itself (at {where}); records may not be recursive.", where.ThingId);
             return "object";
         }
 
@@ -104,7 +107,7 @@ internal sealed class ProviderTypes(string provider, Diagnostics diagnostics)
         {
             if (!existing.SequenceEqual(members))
             {
-                diagnostics.Error($"{Provider}: record '{name}' is defined twice with different members (again at {where}).");
+                diagnostics.Error($"{Provider}: record '{name}' is defined twice with different members (again at {where}).", where.ThingId);
             }
         }
         else
