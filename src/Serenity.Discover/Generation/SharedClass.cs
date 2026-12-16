@@ -30,18 +30,3 @@ internal sealed class SharedClass(string provider, string kind, string name, str
     /// <summary>How many Things use this class.</summary>
     public int ThingCount { get; set; }
 }
-
-/// <summary>A property: C# name, source name, C# value type and an optional doc line (unit, range).</summary>
-internal sealed record PropertyMember(string Name, string SourceName, string Type, string? Doc);
-
-/// <summary>A command: C# name, source name and parameters.</summary>
-internal sealed record CommandMember(string Name, string SourceName, IReadOnlyList<ParameterMember> Parameters);
-
-/// <summary>A command parameter; optional parameters are nullable and default to <see langword="null"/>.</summary>
-internal sealed record ParameterMember(string Name, string Type, bool Optional);
-
-/// <summary>An event: C# name, source name and payload type (<see langword="null"/> for none).</summary>
-internal sealed record EventMember(string Name, string SourceName, string? PayloadType);
-
-/// <summary>A navigable relation (e.g. <c>Labels</c>): C# name and source relation name.</summary>
-internal sealed record RelationMember(string Name, string SourceName);
