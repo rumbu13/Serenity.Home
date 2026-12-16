@@ -70,6 +70,7 @@ dotnet run --project src/Serenity.Host
 ## Write an automation
 
 Add a class to `src/Serenity.Automations`; every `IAutomation` there starts with the Host.
+Full reference with examples: [docs/automations.md](docs/automations.md).
 
 ```csharp
 using Serenity.Automation;

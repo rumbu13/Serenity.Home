@@ -1,0 +1,179 @@
+# Writing automations
+
+An automation is a class in `src/Serenity.Automations` that implements `IAutomation`. The Host starts every one it
+finds: there is nothing to register. `Start()` runs once and sets up triggers; the triggers then run for as long as
+the Host does.
+
+> Only Home Assistant is live so far. Proxmox, UniFi, Emby and BNR Things exist in the model, but their values stay
+> `Unknown` and their commands fail until their connectors are written.
+
+## Skeleton
+
+```csharp
+using Microsoft.Extensions.Logging;
+using Serenity.Automation;
+using Serenity.Model;
+using Serenity.Model.Types.HomeAssistant;
+
+namespace Serenity.Automations;
+
+public sealed class HallwayLight(SerenityModel model, ILogger<HallwayLight> logger) : IAutomation
+{
+    public void Start()
+    {
+        var hallway = model.House.GroundFloor.Hallway;     // IntelliSense: model.House. → floor → area → device
+        hallway.Motion.State.WhenOn(hallway.Light.TurnOn(brightnessPct: 80));
+    }
+}
+```
+
+Anything registered in the Host can go in the constructor (`ILogger<T>`, `TimeProvider`, ...). One class can hold
+several related triggers.
+
+## Reading values
+
+```csharp
+var temperature = model.House.GroundFloor.LivingRoom.Temperature;
+
+double celsius   = temperature.State.Value;        // the value (default when not available)
+ValueStatus s    = temperature.State.Status;       // Available, Unknown or Unavailable
+DateTimeOffset? t = temperature.State.LastChanged; // when the value or status last changed
+
+if (temperature.State.Status == ValueStatus.Available && temperature.State.Value > 25) { /* ... */ }
+```
+
+`Value` is only meaningful when `Status` is `Available`; check it when the difference matters (an unplugged sensor
+reads `0` otherwise).
+
+## Triggers
+
+| Trigger | Fires when |
+|---|---|
+| `p.WhenOn(action)` / `p.WhenOff(action)` | a `bool` property turns true / false |
+| `p.WhenOver(25, action)` / `p.WhenUnder(10, action)` | a number crosses the threshold |
+| `p.When(v => v == "home", action)` | any condition on the value becomes true |
+| `p.WhenChanged((change, ct) => ...)` | every change of value or status |
+| `e.When((payload, ct) => ...)` | an event happens (`emby.PlaybackStarted`, an HA event entity's `Fired`) |
+
+`action` is either a command (`light.TurnOff()`) or an async lambda `ct => ...`.
+
+**Hold for a while** with `@for`: the action runs only if the condition stays true that long. Any change that breaks it
+cancels the wait.
+
+```csharp
+motion.State.WhenOff(light.TurnOff(), @for: TimeSpan.FromMinutes(2));
+window.State.WhenOn(ct => NotifyAsync("Window open for 10 minutes", ct), @for: TimeSpan.FromMinutes(10));
+```
+
+**What never triggers:** the first values after the Host starts, and a value coming back unchanged after a gap (HA
+restart, dropped connection, a device briefly unavailable).
+
+## Actions
+
+A single command can be passed directly:
+
+```csharp
+button.State.WhenChanged((_, ct) => light.TurnOn(brightnessPct: 100).ExecuteAsync(ct));
+motion.State.WhenOn(light.TurnOn(brightnessPct: 30, transition: 2));
+```
+
+Several steps, delays or logic go in an async lambda. Pass `ct` along: it is cancelled when the run is restarted or the
+Host stops.
+
+```csharp
+motion.State.WhenOn(async ct =>
+{
+    await light.TurnOn(brightnessPct: 100).ExecuteAsync(ct);
+    await Task.Delay(TimeSpan.FromSeconds(30), ct);
+    await light.TurnOn(brightnessPct: 20).ExecuteAsync(ct);
+});
+```
+
+`await light.TurnOff();` also works (without a token). Commands run in the order awaited; to run them together:
+
+```csharp
+await Task.WhenAll(lamp1.TurnOff().ExecuteAsync(ct), lamp2.TurnOff().ExecuteAsync(ct));
+```
+
+A failed command is retried twice (after 1 s and 5 s), then logged and thrown; the automation's run stops there, the
+others keep going.
+
+## Conditions ("only if")
+
+Check them inside the action:
+
+```csharp
+motion.State.WhenOn(async ct =>
+{
+    if (model.House.Persons.Rares.State.Value != "home") return;
+    if (light.State.Value) return;                       // already on
+    await light.TurnOn(brightnessPct: 40).ExecuteAsync(ct);
+});
+```
+
+## Run modes
+
+The last argument of every trigger: what happens when it fires again while the previous run is still going.
+
+| Mode | Behaviour |
+|---|---|
+| `RunMode.Restart` (default) | cancel the running action, start again |
+| `RunMode.Ignore` | ignore the new trigger while running |
+| `RunMode.Parallel` | run both |
+
+```csharp
+doorbell.Fired.When((type, ct) => RingAsync(ct), RunMode.Ignore);
+```
+
+## Notifications
+
+HA notify services are commands on the HA instance Thing:
+
+```csharp
+var ha = model.Services.HomeAssistant;
+await ha.NotifyMobileAppRazvanPhone("Washing machine finished", title: "House").ExecuteAsync(ct);
+await ha.NotifyPersistentNotification("Shown in the HA sidebar").ExecuteAsync(ct);
+```
+
+## Many Things at once
+
+```csharp
+// every light in the house, wherever it sits
+foreach (Light light in model.Registry.OfType<Light>().Where(l => l.State.Value))
+{
+    await light.TurnOff().ExecuteAsync(ct);
+}
+
+// everything labelled CR1632 in HA (labels become Labels.* constants)
+var coinCells = model.Registry.WithLabel(Labels.CR1632).ToList();
+
+// every battery sensor under 15 %
+var low = model.Registry.OfType<SensorBattery>()
+    .Where(b => b.State.Status == ValueStatus.Available && b.State.Value < 15)
+    .Select(b => b.Name);
+```
+
+Triggers can be set in a loop too:
+
+```csharp
+foreach (SensorBattery battery in model.Registry.OfType<SensorBattery>())
+{
+    battery.State.WhenUnder(15, ct => model.Services.HomeAssistant
+        .NotifyMobileAppRazvanPhone($"{battery.Name} battery low").ExecuteAsync(ct));
+}
+```
+
+## Logging
+
+```csharp
+logger.LogInformation("Hallway: motion {State}, light {Light}", motion.State.Value, light.State);
+```
+
+`ToString()` of a property prints `State = True` or `State (Unavailable)`.
+
+## Not there yet
+
+- Time triggers (every day at 07:00, every 5 minutes). Until then, the HA `sun` entity's state changes or an HA
+  `input_datetime`/time-pattern automation feeding an `input_boolean` can serve as a trigger.
+- Connectors for Proxmox, UniFi, Emby and BNR.
+- ntfy notifications on command failures (they are logged).
