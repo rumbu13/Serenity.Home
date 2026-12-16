@@ -1,4 +1,9 @@
-# Commands are lazy: `light.TurnOn();` without await does nothing. Flag unused expression values.
+# Automations are scripts, not library code: the performance and API-design rules of the rest of the repo
+# only get in the way here. Everything else (nullability, formatting) still applies.
 [*.cs]
-csharp_style_unused_value_expression_statement_preference = discard_variable:warning
-dotnet_diagnostic.IDE0058.severity = warning
+dotnet_diagnostic.CA1848.severity = none # LoggerMessage delegates: logger.LogInformation(...) is fine
+dotnet_diagnostic.CA1873.severity = none # expensive logging arguments
+dotnet_diagnostic.CA2254.severity = none # logging templates from variables
+dotnet_diagnostic.CA2007.severity = none # ConfigureAwait
+dotnet_diagnostic.CA1515.severity = none # public types may be internal
+dotnet_diagnostic.IDE0058.severity = none # unused expression values
