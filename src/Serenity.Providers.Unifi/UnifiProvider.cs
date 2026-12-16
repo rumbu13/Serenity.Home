@@ -79,13 +79,14 @@ public sealed partial class UnifiProvider(IHttpClientFactory httpClientFactory, 
             }
         }
 
-        // Entries you gave the same name are one device seen with several MACs (Wi-Fi and Ethernet, two NICs,
-        // a phone's private MAC), so they become one Thing. Unnamed fixed-IP clients stay one Thing per MAC.
+        // Entries with the same name are one device seen with several MACs (Wi-Fi and Ethernet, two NICs, a phone's
+        // private MAC), so they become one Thing. The name is the alias, else the hostname, compared by letters and
+        // digits only ("Razvan Laptop", "razvan-laptop"), as they would give the same C# name anyway.
         List<ThingInfo> clients = [];
         IEnumerable<IGrouping<string, JsonElement>> groups = known
             .Where(c => Text(c, "mac") is not null
                 && (!string.IsNullOrWhiteSpace(Text(c, "name")) || (c.TryGetProperty("use_fixedip", out JsonElement f) && f.ValueKind == JsonValueKind.True)))
-            .GroupBy(c => Text(c, "name")?.Trim() is { Length: > 0 } name ? "name:" + name.ToUpperInvariant() : "mac:" + Text(c, "mac")!.ToLowerInvariant(), StringComparer.Ordinal);
+            .GroupBy(c => SameDeviceKey(c), StringComparer.Ordinal);
 
         foreach (IGrouping<string, JsonElement> group in groups)
         {
@@ -96,6 +97,13 @@ public sealed partial class UnifiProvider(IHttpClientFactory httpClientFactory, 
         }
 
         return clients;
+    }
+
+    private static string SameDeviceKey(JsonElement client)
+    {
+        string name = Text(client, "name") is { } alias && !string.IsNullOrWhiteSpace(alias) ? alias : Text(client, "hostname") ?? "";
+        string key = string.Concat(name.Where(char.IsLetterOrDigit)).ToUpperInvariant();
+        return key.Length > 0 ? "name:" + key : "mac:" + Text(client, "mac")!.ToLowerInvariant();
     }
 
     private static ThingInfo Client(string siteId, List<string> macs, List<JsonElement> entries, JsonElement live, Dictionary<string, string> deviceByMac)
