@@ -1,4 +1,3 @@
-using HomeAssistant.Client.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -6,6 +5,8 @@ using Serenity.Discover;
 using Serenity.Discover.Generation;
 using Serenity.Discovery;
 using Serenity.Providers.HomeAssistant;
+using Serenity.Providers.Proxmox;
+using Serenity.Providers.Unifi;
 
 // Runs every provider's discovery and regenerates src/Serenity.Model/Generated.
 // Usage: dotnet run --project src/Serenity.Discover [-- --output <folder>] [--report <file.html>]
@@ -30,10 +31,32 @@ string output = configuration["output"] ?? Path.Combine(repositoryRoot, "src", "
 
 ServiceCollection services = new();
 services.AddLogging(logging => logging.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning));
-services.AddHomeAssistantClient(o => configuration.GetSection("Serenity:Providers:HomeAssistant").Bind(o));
-services.AddSingleton<IProvider, HomeAssistantProvider>();
+// A provider runs only when its section is configured.
+IConfigurationSection homeAssistant = configuration.GetSection("Serenity:Providers:HomeAssistant");
+if (!string.IsNullOrWhiteSpace(homeAssistant["AccessToken"]))
+{
+    services.AddHomeAssistantProvider(o => homeAssistant.Bind(o));
+}
+
+IConfigurationSection proxmox = configuration.GetSection("Serenity:Providers:Proxmox");
+if (proxmox.GetSection("Servers").GetChildren().Any())
+{
+    services.AddProxmoxProvider(o => proxmox.Bind(o));
+}
+
+IConfigurationSection unifi = configuration.GetSection("Serenity:Providers:Unifi");
+if (!string.IsNullOrWhiteSpace(unifi["ApiKey"]))
+{
+    services.AddUnifiProvider(o => unifi.Bind(o));
+}
 
 await using ServiceProvider provider = services.BuildServiceProvider();
+
+if (!provider.GetServices<IProvider>().Any())
+{
+    Console.Error.WriteLine("No provider is configured. Set Serenity:Providers:<Name> in src/Serenity.Host user-secrets (see README).");
+    return 1;
+}
 
 List<ProviderThings> discovered = [];
 foreach (IProvider source in provider.GetServices<IProvider>())

@@ -27,10 +27,35 @@ git clone https://github.com/rumbu13/Serenity.Home.git
 | `Serenity.Automations` | Your automations and virtual Things |
 | `Serenity.Host` | The worker that runs everything |
 
+## Configure providers
+
+Secrets go in user-secrets (laptop) or the env file (LXC), never in `appsettings.json`.
+A provider runs only when its secret is set, so configure just the ones you have.
+
+```sh
+# Home Assistant: Profile > Security > Long-lived access tokens
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:HomeAssistant:AccessToken" "<token>"
+
+# Proxmox: Datacenter > Permissions > API Tokens (PVEAuditor is enough for discovery;
+# commands need VM.PowerMgmt and VM.Snapshot). One entry per server.
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Proxmox:Servers:0:BaseUri" "https://pve1.lan:8006"
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Proxmox:Servers:0:TokenId" "root@pam!serenity"
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Proxmox:Servers:0:TokenSecret" "<secret>"
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Proxmox:Servers:0:IgnoreCertificateErrors" "true"
+# ...same for Servers:1
+
+# UniFi: Network > Settings > Control Plane > Integrations > API key
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Unifi:BaseUri" "https://192.168.1.1"
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Unifi:ApiKey" "<key>"
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Unifi:IgnoreCertificateErrors" "true"
+```
+
+Two servers in one Proxmox cluster give one `Cluster` Thing; standalone servers give one root per node.
+Listing both servers of a cluster is fine (duplicates are dropped) and keeps discovery working when one is down.
+
 ## Run locally
 
 ```sh
-dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:HomeAssistant:Token" "<long-lived token>"
 dotnet run --project src/Serenity.Host
 ```
 
@@ -48,7 +73,7 @@ One-time setup on the LXC (Debian):
 
 ```sh
 mkdir -p /etc/serenity
-echo 'Serenity__Providers__HomeAssistant__Token=<token>' > /etc/serenity/serenity.env
+echo 'Serenity__Providers__HomeAssistant__AccessToken=<token>' > /etc/serenity/serenity.env
 chmod 600 /etc/serenity/serenity.env
 # copy deploy/serenity.service to /etc/systemd/system/, then:
 systemctl daemon-reload && systemctl enable serenity
