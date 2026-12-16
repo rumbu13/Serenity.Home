@@ -10,23 +10,23 @@ namespace Serenity.Providers.HomeAssistant;
 /// </summary>
 internal sealed class HAServiceCommands(IReadOnlyDictionary<string, IReadOnlyDictionary<string, HAService>> services)
 {
-    public IReadOnlyList<CommandInfo> ForEntity(string domain, HAEntityState state)
+    public IReadOnlyList<CommandInfo> ForEntity(string domain, HAEntityState state, string? integration)
     {
         long features = SupportedFeatures(state);
-        string? deviceClass = state.Attributes is not null && state.Attributes.TryGetValue("device_class", out JsonElement dc)
-            ? dc.GetString()
-            : null;
+        string? deviceClass = state.Attributes is not null
+            && state.Attributes.TryGetValue("device_class", out JsonElement dc)
+            && dc.ValueKind == JsonValueKind.String
+                ? dc.GetString()
+                : null;
 
         List<CommandInfo> commands = [];
-        foreach ((string serviceDomain, IReadOnlyDictionary<string, HAService> domainServices) in services)
+        foreach ((string serviceDomain, string name, HAService service) in All())
         {
-            foreach ((string name, HAService service) in domainServices)
+            // Only domain-targeted services live on entities; "any entity" services go to the instance.
+            if (service.Target?.Entity is { } filters
+                && filters.Any(f => f.Domain.Count > 0 && f.Matches(domain, deviceClass, integration, features)))
             {
-                if (EntityFilters(service) is { Count: > 0 } filters
-                    && filters.Any(f => f.Matches(domain, deviceClass, features)))
-                {
-                    commands.Add(Command(HAStateTypes.Pascal(name), serviceDomain, name, service, features));
-                }
+                commands.Add(Command(HAStateTypes.Pascal(name), serviceDomain, name, service, features));
             }
         }
 
@@ -36,35 +36,33 @@ internal sealed class HAServiceCommands(IReadOnlyDictionary<string, IReadOnlyDic
     public IReadOnlyList<CommandInfo> ForInstance()
     {
         List<CommandInfo> commands = [];
-        foreach ((string serviceDomain, IReadOnlyDictionary<string, HAService> domainServices) in services)
+        foreach ((string serviceDomain, string name, HAService service) in All())
         {
-            foreach ((string name, HAService service) in domainServices)
+            if (service.Target?.Entity is { Count: > 0 } filters && filters.All(f => f.Domain.Count > 0))
             {
-                IReadOnlyList<EntityFilter>? filters = EntityFilters(service);
-                if (filters is { Count: > 0 } && filters.All(f => f.Domains.Count > 0))
-                {
-                    continue; // domain-targeted: lives on the entities
-                }
-
-                CommandInfo command = Command(HAStateTypes.Pascal($"{serviceDomain}_{name}"), serviceDomain, name, service, features: null);
-
-                // Services that target any entity (homeassistant.turn_on, ...) take the entity ids explicitly.
-                commands.Add(service.Target is null
-                    ? command
-                    : command with { Parameters = [new NamedValue("EntityId", new ValueInfo.List(ValueInfo.Of<string>())), .. command.Parameters] });
+                continue; // domain-targeted: lives on the entities
             }
+
+            CommandInfo command = Command(HAStateTypes.Pascal($"{serviceDomain}_{name}"), serviceDomain, name, service, features: null);
+
+            // Services that target any entity (homeassistant.turn_on, ...) take the entity ids explicitly.
+            commands.Add(service.Target is null
+                ? command
+                : command with { Parameters = [new NamedValue("EntityId", new ValueInfo.List(ValueInfo.Of<string>())), .. command.Parameters] });
         }
 
         return commands;
     }
+
+    private IEnumerable<(string Domain, string Name, HAService Service)> All() =>
+        services.SelectMany(d => d.Value.Select(s => (d.Key, s.Key, s.Value)));
 
     private static CommandInfo Command(string commandName, string serviceDomain, string service, HAService definition, long? features)
     {
         List<NamedValue> parameters = [];
         foreach ((string fieldName, HAField field) in Flatten(definition.Fields))
         {
-            // Fields filtered out by supported features don't apply to this entity.
-            if (field.Selector is not { ValueKind: JsonValueKind.Object } selector || !FieldApplies(field, features))
+            if (field.Selector is not { } selector || !Applies(field.Filter, features))
             {
                 continue;
             }
@@ -83,60 +81,15 @@ internal sealed class HAServiceCommands(IReadOnlyDictionary<string, IReadOnlyDic
     private static IEnumerable<KeyValuePair<string, HAField>> Flatten(IReadOnlyDictionary<string, HAField>? fields) =>
         fields?.SelectMany(f => f.Value.IsSection ? Flatten(f.Value.Fields) : [f]) ?? [];
 
-    private static bool FieldApplies(HAField field, long? features)
-    {
-        if (features is null
-            || field.Filter is not { ValueKind: JsonValueKind.Object } filter
-            || !filter.TryGetProperty("supported_features", out JsonElement required))
-        {
-            return true;
-        }
-
-        return required.EnumerateArray().Any(f => f.TryGetInt64(out long bits) && (features & bits) == bits);
-    }
+    // A field filtered by supported features applies only when the entity supports all bits of one of them.
+    // On the instance (no entity) every field applies.
+    private static bool Applies(HAFieldFilter? filter, long? features) =>
+        features is null
+        || filter is not { SupportedFeatures.Count: > 0 }
+        || filter.SupportedFeatures.Any(bits => (features & bits) == bits);
 
     private static long SupportedFeatures(HAEntityState state) =>
         state.Attributes is not null && state.Attributes.TryGetValue("supported_features", out JsonElement value) && value.TryGetInt64(out long bits)
             ? bits
             : 0;
-
-    /// <summary>The service's entity target filters; null when the service has no entity target.</summary>
-    private static List<EntityFilter>? EntityFilters(HAService service)
-    {
-        if (service.Target?.Entity is not { } entity)
-        {
-            return null;
-        }
-
-        // Newer HA versions send a list of filters, older ones a single object.
-        IEnumerable<JsonElement> items = entity.ValueKind switch
-        {
-            JsonValueKind.Array => entity.EnumerateArray(),
-            JsonValueKind.Object => [entity],
-            _ => [],
-        };
-
-        return [.. items.Select(EntityFilter.Parse)];
-    }
-
-    private sealed record EntityFilter(IReadOnlyList<string> Domains, IReadOnlyList<string> DeviceClasses, IReadOnlyList<long> Features)
-    {
-        public static EntityFilter Parse(JsonElement filter) =>
-            new(Strings(filter, "domain"), Strings(filter, "device_class"), Numbers(filter, "supported_features"));
-
-        public bool Matches(string domain, string? deviceClass, long features) =>
-            Domains.Contains(domain)
-            && (DeviceClasses.Count == 0 || (deviceClass is not null && DeviceClasses.Contains(deviceClass)))
-            && (Features.Count == 0 || Features.Any(bits => (features & bits) == bits));
-
-        private static string[] Strings(JsonElement filter, string name) =>
-            !filter.TryGetProperty(name, out JsonElement value) ? []
-            : value.ValueKind == JsonValueKind.Array ? [.. value.EnumerateArray().Select(v => v.GetString() ?? string.Empty)]
-            : [value.GetString() ?? string.Empty];
-
-        private static long[] Numbers(JsonElement filter, string name) =>
-            filter.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Array
-                ? [.. value.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.Number).Select(v => v.GetInt64())]
-                : [];
-    }
 }

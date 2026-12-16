@@ -1,72 +1,84 @@
-using System.Text.Json;
+using HomeAssistant.Client;
 using Serenity.Discovery;
 
 namespace Serenity.Providers.HomeAssistant;
 
 /// <summary>
-/// Maps an HA selector (<c>{"number": {"min": 0, "max": 100}}</c>) to a value type. Only selectors that change
-/// the C# type or carry a range are handled explicitly; every other selector, including ones HA adds later,
-/// becomes a string, or a list of strings when <c>multiple</c> is set.
+/// Maps an HA selector to a value type. Instead of code per selector, a small table gives the base C# type
+/// for the few selectors that are not strings, and three rules apply to whatever configuration keys a selector
+/// has, so selectors HA adds later are typed correctly when they reuse those keys:
+/// <list type="number">
+/// <item><c>options</c> (without <c>custom_value</c>) → enumeration</item>
+/// <item><c>min</c>/<c>max</c>/<c>step</c>/<c>unit</c> → range and unit; whole-number step and bounds → integer</item>
+/// <item><c>multiple</c> → list</item>
+/// </list>
 /// </summary>
 internal static class HASelectors
 {
-    public static ValueInfo ToValueInfo(JsonElement selector, string nameForEnumeration)
+    private static readonly Dictionary<string, Type> s_baseTypes = new(StringComparer.Ordinal)
     {
-        JsonProperty kind = selector.EnumerateObject().FirstOrDefault();
-        JsonElement config = kind.Value;
+        ["number"] = typeof(double),
+        ["color_temp"] = typeof(int),
+        ["boolean"] = typeof(bool),
+        ["constant"] = typeof(bool),
+        ["duration"] = typeof(TimeSpan),
+        ["time"] = typeof(TimeOnly),
+        ["date"] = typeof(DateOnly),
+        ["datetime"] = typeof(DateTimeOffset),
+    };
 
-        ValueInfo type = kind.Name switch
+    // Selectors whose value is a structure; as a parameter they are passed through as key/value pairs.
+    private static readonly HashSet<string> s_structured = ["object", "location", "media", "target", "area_filter"];
+
+    public static ValueInfo ToValueInfo(HASelector selector, string nameForEnumeration)
+    {
+        HASelectorConfig config = selector.Config;
+
+        ValueInfo type =
+            config.Options is { Count: > 0 } options && !config.CustomValue
+                ? new ValueInfo.Enumeration(HAStateTypes.Pascal(nameForEnumeration), [.. options.Select(o => o.Value)])
+            : selector.Type == "color_rgb"
+                ? new ValueInfo.List(ValueInfo.Of<int>())
+            : s_structured.Contains(selector.Type)
+                ? new ValueInfo.Map(ValueInfo.Of<string>(), ValueInfo.Of<string>())
+            : Primitive(selector.Type, config);
+
+        return config.Multiple ? new ValueInfo.List(type) : type;
+    }
+
+    private static ValueInfo.Primitive Primitive(string selectorType, HASelectorConfig config)
+    {
+        Type type = s_baseTypes.GetValueOrDefault(selectorType, typeof(string));
+
+        if (type == typeof(double) && IsWholeNumberRange(config))
         {
-            "number" => ValueInfo.Of<double>() with
-            {
-                Min = Double(config, "min"),
-                Max = Double(config, "max"),
-                Step = Double(config, "step"),
-                Unit = String(config, "unit_of_measurement"),
-            },
-            "color_temp" => ValueInfo.Of<int>() with
-            {
-                Min = Double(config, "min"),
-                Max = Double(config, "max"),
-                Unit = String(config, "unit") == "mired" ? "mired" : "K",
-            },
-            "boolean" or "constant" => ValueInfo.Of<bool>(),
-            "select" => Select(config, nameForEnumeration),
-            "duration" => ValueInfo.Of<TimeSpan>(),
-            "time" => ValueInfo.Of<TimeOnly>(),
-            "date" => ValueInfo.Of<DateOnly>(),
-            "datetime" => ValueInfo.Of<DateTimeOffset>(),
-            "color_rgb" => new ValueInfo.List(ValueInfo.Of<int>()),
-            "object" or "location" or "media" or "target" or "area_filter" => new ValueInfo.Map(ValueInfo.Of<string>(), ValueInfo.Of<string>()),
-            _ => ValueInfo.Of<string>(),
-        };
+            type = FitsInt32(config) ? typeof(int) : typeof(long);
+        }
 
-        return Bool(config, "multiple") ? new ValueInfo.List(type) : type;
+        ValueInfo.Primitive primitive = new(type);
+        return primitive.IsNumeric
+            ? primitive with
+            {
+                Min = config.Min,
+                Max = config.Max,
+                Step = config.Step?.Value,
+                Unit = Unit(selectorType, config),
+            }
+            : primitive;
     }
 
-    private static ValueInfo Select(JsonElement config, string name)
-    {
-        // Options are either plain strings or {"value": ..., "label": ...}.
-        string[] options = config.ValueKind == JsonValueKind.Object && config.TryGetProperty("options", out JsonElement list)
-            ? [.. list.EnumerateArray().Select(o => o.ValueKind == JsonValueKind.Object && o.TryGetProperty("value", out JsonElement v) ? v.ToString() : o.ToString())]
-            : [];
+    // Integer only when HA says so explicitly: a whole-number step and whole-number bounds.
+    // No step, "any" or a fractional step keeps double, because services generally accept fractions then.
+    private static bool IsWholeNumberRange(HASelectorConfig config) =>
+        config.Step is { IsWholeNumber: true } && IsWhole(config.Min) && IsWhole(config.Max);
 
-        // Custom values allowed: the options are only suggestions.
-        return Bool(config, "custom_value") || options.Length == 0
-            ? ValueInfo.Of<string>()
-            : new ValueInfo.Enumeration(HAStateTypes.Pascal(name), options);
-    }
+    private static bool IsWhole(double? value) => value is null || Math.Abs(value.Value - Math.Round(value.Value)) < 1e-9;
 
-    private static double? Double(JsonElement config, string name) =>
-        config.ValueKind == JsonValueKind.Object && config.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.Number
-            ? v.GetDouble()
-            : null;
+    private static bool FitsInt32(HASelectorConfig config) =>
+        config.Min is { } min && config.Max is { } max && min >= int.MinValue && max <= int.MaxValue;
 
-    private static string? String(JsonElement config, string name) =>
-        config.ValueKind == JsonValueKind.Object && config.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.String
-            ? v.GetString()
-            : null;
-
-    private static bool Bool(JsonElement config, string name) =>
-        config.ValueKind == JsonValueKind.Object && config.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.True;
+    private static string? Unit(string selectorType, HASelectorConfig config) =>
+        selectorType == "color_temp"
+            ? config.Unit == "mired" ? "mired" : "K"
+            : config.UnitOfMeasurement ?? config.Unit;
 }

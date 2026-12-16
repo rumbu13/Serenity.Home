@@ -93,7 +93,7 @@ internal static class HADiscovery
                 new PropertyInfo("State", stateType),
                 .. HAAttributeTypes.For(domain, state),
             ],
-            Commands = commands.ForEntity(domain, state),
+            Commands = commands.ForEntity(domain, state, entity.Platform),
             Events = domain == "event" ? [new EventInfo("Fired", ValueInfo.Of<string>())] : [],
             Hints = Hints(
                 ("device_class", deviceClass),
