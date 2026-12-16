@@ -23,6 +23,9 @@ internal sealed class ModelNode(ThingInfo info, string provider)
     /// <summary>The only main child, absorbed into this Thing; its members and class are used for this node.</summary>
     public ModelNode? Absorbed { get; set; }
 
+    /// <summary>Label names of this Thing and, when it absorbed a child, of that child.</summary>
+    public List<string> Labels { get; } = [];
+
     /// <summary>The root class, for Things without a parent.</summary>
     public string? Root { get; set; }
 

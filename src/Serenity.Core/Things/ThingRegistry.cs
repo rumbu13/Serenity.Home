@@ -16,6 +16,11 @@ public sealed class ThingRegistry
     public IEnumerable<T> OfType<T>()
         where T : Thing => _things.Values.OfType<T>();
 
+    /// <summary>Every Thing with a label (case-insensitive), e.g. every device that takes a CR2032 battery.</summary>
+    /// <param name="label">The label name; use the generated <c>Labels</c> constants.</param>
+    public IEnumerable<Thing> WithLabel(string label) =>
+        _things.Values.Where(t => t.Labels.Contains(label, StringComparer.OrdinalIgnoreCase));
+
     /// <summary>Gets a Thing by id.</summary>
     /// <param name="id">The source id.</param>
     /// <param name="thing">The Thing, when found.</param>

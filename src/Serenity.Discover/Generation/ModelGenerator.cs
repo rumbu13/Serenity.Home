@@ -13,8 +13,26 @@ internal static class ModelGenerator
     {
         Diagnostics diagnostics = new();
 
-        List<ModelNode> nodes = [.. discovered.SelectMany(p => p.Things.Select(t => new ModelNode(t, p.Provider)))];
+        // Labels (HA labels, Proxmox tags) are not Things: their names go on the Things that point to them.
+        HashSet<string> labelTargets = [.. discovered.SelectMany(p => p.Things).SelectMany(t => t.Relations)
+            .Where(r => GenerationRules.LabelRelations.Contains(r.Name)).Select(r => r.Target)];
+        Dictionary<string, string> labelNames = discovered.SelectMany(p => p.Things)
+            .Where(t => labelTargets.Contains(t.Id) || GenerationRules.LabelKinds.Contains(t.Kind))
+            .GroupBy(t => t.Id, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First().Name, StringComparer.Ordinal);
+
+        List<ModelNode> nodes = [.. discovered.SelectMany(p => p.Things
+            .Where(t => !labelNames.ContainsKey(t.Id))
+            .Select(t => new ModelNode(t, p.Provider)))];
         Dictionary<string, List<ModelNode>> roots = ModelTree.Build(nodes, diagnostics);
+
+        foreach (ModelNode node in nodes)
+        {
+            node.Labels.AddRange(LabelsOf(node.Info, labelNames)
+                .Concat(node.Absorbed is null ? [] : LabelsOf(node.Absorbed.Info, labelNames))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase));
+        }
 
         Dictionary<string, ProviderTypes> types = discovered
             .Select(p => p.Provider)
@@ -33,6 +51,7 @@ internal static class ModelGenerator
         {
             emitter = new CodeEmitter(classes, diagnostics);
             files.Add(CodeEmitter.EmitModel(rootNames));
+            files.Add(CodeEmitter.EmitLabels(labelNames.Values));
             files.AddRange(rootNames.Select(r => emitter.EmitRoot(r, roots[r])));
             files.AddRange(types.Values.OrderBy(t => t.Provider, StringComparer.Ordinal).Select(emitter.EmitTypes));
         }
@@ -54,10 +73,16 @@ internal static class ModelGenerator
             classes,
             types,
             diagnostics.All,
-            diagnostics.HasErrors ? [] : [.. files.Select(f => f.FileName)]));
+            diagnostics.HasErrors ? [] : [.. files.Select(f => f.FileName)],
+            [.. labelNames.Values.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)]));
 
         return new GenerationResult(diagnostics.HasErrors ? [] : files, diagnostics.All, summary, report);
     }
+
+    private static IEnumerable<string> LabelsOf(Serenity.Discovery.ThingInfo thing, Dictionary<string, string> labelNames) =>
+        thing.Relations
+            .Where(r => GenerationRules.LabelRelations.Contains(r.Name) && labelNames.ContainsKey(r.Target))
+            .Select(r => labelNames[r.Target]);
 
     private static int Count(IEnumerable<ModelNode> nodes) =>
         nodes.Sum(n => 1 + (n.Absorbed is null ? 0 : 1) + Count(n.Children));

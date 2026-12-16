@@ -46,6 +46,29 @@ internal sealed class CodeEmitter(
         return new GeneratedFile("SerenityModel.g.cs", w.ToString());
     }
 
+    public static GeneratedFile EmitLabels(IEnumerable<string> labels)
+    {
+        CodeWriter w = new();
+        w.Line(Header.TrimEnd('\n')).Line().Line($"namespace {GenerationRules.ModelNamespace};").Line();
+        w.Summary("Every label (HA labels, Proxmox tags), for Thing.Labels and ThingRegistry.WithLabel.");
+        w.Line("public static class Labels").Open();
+
+        HashSet<string> used = new(StringComparer.Ordinal) { "Labels" };
+        foreach (string label in labels.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            string name = Naming.Pascal(label);
+            for (int i = 2; !used.Add(name); i++)
+            {
+                name = $"{Naming.Pascal(label)}{i}";
+            }
+
+            w.Summary($"Label '{label}'.").Line($"public const string {name} = {Naming.Literal(label)};");
+        }
+
+        w.Close();
+        return new GeneratedFile("Labels.g.cs", w.ToString());
+    }
+
     public GeneratedFile EmitRoot(string root, List<ModelNode> members)
     {
         CodeWriter w = new();
@@ -264,6 +287,7 @@ internal sealed class CodeEmitter(
     {
         ThingInfo shape = node.Shape;
         string relations = string.Join(", ", shape.Relations.Select(r => $"new({Naming.Literal(r.Name)}, {Naming.Literal(r.Target)})"));
-        return $"new global::Serenity.Things.ThingDefinition({Naming.Literal(shape.Id)}, {Naming.Literal(node.DisplayName)}, {Naming.Literal(shape.Kind)}, [{relations}])";
+        string labels = string.Join(", ", node.Labels.Select(Naming.Literal));
+        return $"new global::Serenity.Things.ThingDefinition({Naming.Literal(shape.Id)}, {Naming.Literal(node.DisplayName)}, {Naming.Literal(shape.Kind)}, [{relations}], [{labels}])";
     }
 }

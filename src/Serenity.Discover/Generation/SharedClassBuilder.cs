@@ -12,7 +12,7 @@ internal static class SharedClassBuilder
     // Members of Thing / object that generated members must not hide.
     private static readonly string[] s_reserved =
     [
-        "Id", "Name", "Kind", "Registry", "Definition", "GetProperty", "GetEvent", "Call", "Related",
+        "Id", "Name", "Kind", "Labels", "Registry", "Definition", "GetProperty", "GetEvent", "Call", "Related",
         "ToString", "Equals", "GetHashCode", "GetType", "MemberwiseClone", "Finalize",
     ];
 
@@ -134,7 +134,7 @@ internal static class SharedClassBuilder
     {
         foreach (string relation in things
             .SelectMany(t => t.Relations.Select(r => r.Name))
-            .Where(r => !GenerationRules.ContainmentRelations.Contains(r))
+            .Where(r => !GenerationRules.ContainmentRelations.Contains(r) && !GenerationRules.LabelRelations.Contains(r))
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal))
         {

@@ -33,6 +33,9 @@ public abstract class Thing
     /// <summary>The kind from the source, e.g. <c>light</c> or <c>sensor.temperature</c>.</summary>
     public string Kind => Definition.Kind;
 
+    /// <summary>Label (or tag) names, e.g. <c>CR2032</c>. Compare with the generated <c>Labels</c> constants.</summary>
+    public IReadOnlyList<string> Labels => Definition.Labels;
+
     /// <summary>The registry this Thing belongs to.</summary>
     protected ThingRegistry Registry { get; }
 

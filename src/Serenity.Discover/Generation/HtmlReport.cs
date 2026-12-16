@@ -25,6 +25,7 @@ internal static partial class HtmlReport
         Header(html, input);
         Problems(html, input, byId);
         Tree(html, input, byId, errorIds, warningIds);
+        Labels(html, input);
         Classes(html, input, errorIds);
         Types(html, input);
         Files(html, input);
@@ -52,6 +53,7 @@ internal static partial class HtmlReport
         Stat(html, input.Classes.Count, "classes");
         Stat(html, enumerations, "enumerations");
         Stat(html, records, "records");
+        Stat(html, input.Labels.Count, "labels");
         Stat(html, errors, "errors", errors > 0 ? "error" : null);
         Stat(html, warnings, "warnings", warnings > 0 ? "warning" : null);
         html.Append("</div>");
@@ -196,10 +198,43 @@ internal static partial class HtmlReport
             html.Append($"<span class=\"pill\" title=\"The device's only main entity: its members are on this node.\">absorbs <code>{H(absorbed.Info.Id)}</code></span>");
         }
 
+        foreach (string label in node.Labels)
+        {
+            html.Append($"<a class=\"label\" href=\"#{LabelAnchor(label)}\">{H(label)}</a>");
+        }
+
         if (node.IsSecondary)
         {
             html.Append($"<span class=\"pill dim\">{H(node.Info.Hints[GenerationRules.SecondaryHint])}</span>");
         }
+    }
+
+    // Which Things carry each label, e.g. every device that takes a CR2032 battery.
+    private static void Labels(StringBuilder html, ReportInput input)
+    {
+        if (input.Labels.Count == 0)
+        {
+            return;
+        }
+
+        // Absorbed children are part of their parent node, which already carries their labels.
+        HashSet<ModelNode> absorbed = [.. input.Nodes.Where(n => n.Absorbed is not null).Select(n => n.Absorbed!)];
+
+        html.Append("<section><h2>Labels</h2><table class=\"members\"><tr><th>Label</th><th>Things</th></tr>");
+        foreach (string label in input.Labels)
+        {
+            List<ModelNode> carriers = [.. input.Nodes
+                .Where(n => !absorbed.Contains(n) && n.Labels.Contains(label, StringComparer.OrdinalIgnoreCase))
+                .OrderBy(n => n.DisplayName, StringComparer.OrdinalIgnoreCase)];
+            html.Append($"<tr id=\"{LabelAnchor(label)}\" data-search=\"{H(label.ToLowerInvariant())} {H(string.Join(' ', carriers.Select(c => c.DisplayName.ToLowerInvariant())))}\">");
+            html.Append($"<td><span class=\"label\">{H(label)}</span> <span class=\"muted\">{carriers.Count}</span></td><td>");
+            html.Append(carriers.Count == 0
+                ? "<span class=\"muted\">not used</span>"
+                : string.Join(" ", carriers.Select(c => $"<a class=\"chip\" href=\"#{ThingAnchor(c.Info.Id)}\">{H(c.DisplayName)}</a>")));
+            html.Append("</td></tr>");
+        }
+
+        html.Append("</table></section>");
     }
 
     private static void Classes(StringBuilder html, ReportInput input, HashSet<string> errorIds)
@@ -319,13 +354,15 @@ internal static partial class HtmlReport
     private static string Search(string path, ModelNode node, ReportInput input)
     {
         string className = input.Classes.TryGetValue((node.Provider, node.Shape.Kind), out SharedClass? c) ? c.Name : string.Empty;
-        return $"{path} {node.DisplayName} {node.Info.Id} {node.Absorbed?.Info.Id} {node.Info.Kind} {className}".ToLowerInvariant();
+        return $"{path} {node.DisplayName} {node.Info.Id} {node.Absorbed?.Info.Id} {node.Info.Kind} {className} {string.Join(' ', node.Labels)}".ToLowerInvariant();
     }
 
     // global::Serenity.Model.Types.HomeAssistant.Light -> Light; global::System.TimeSpan -> TimeSpan
     private static string ShortType(string type) => QualifiedName().Replace(type, "$1");
 
     private static string ThingAnchor(string id) => "t-" + Unsafe().Replace(id, "-");
+
+    private static string LabelAnchor(string label) => "l-" + Unsafe().Replace(label.ToLowerInvariant(), "-");
 
     private static string ClassAnchor(SharedClass shared) => "c-" + Unsafe().Replace($"{shared.Provider}-{shared.Kind}", "-");
 
@@ -371,6 +408,7 @@ internal static partial class HtmlReport
         .card>table{margin:6px 0;border:none}.members{margin-bottom:6px}.users{display:flex;gap:4px;flex-wrap:wrap;padding:6px}
         .kind{font-size:10px;font-weight:700;text-transform:uppercase;padding:1px 6px;border-radius:4px;color:#fff}
         .kind.property{background:#0891b2}.kind.command{background:#7c3aed}.kind.event{background:#db2777}.kind.relation{background:#65a30d}.kind.enum{background:#ea580c}.kind.record{background:#4f46e5}
+        .label{font-size:11px;font-weight:600;padding:0 7px;border-radius:999px;background:#0d9488;color:#fff}
         .hidden{display:none!important}:target{outline:2px solid var(--accent);outline-offset:2px;border-radius:5px}
         """;
 

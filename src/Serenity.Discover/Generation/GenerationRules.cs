@@ -26,6 +26,15 @@ internal static class GenerationRules
     /// </summary>
     public static IReadOnlySet<string> CollapsibleRelations { get; } = new HashSet<string>(StringComparer.Ordinal) { "device" };
 
+    /// <summary>
+    /// Relations to tags (HA labels, Proxmox tags). Their targets are not generated as Things; their names become the
+    /// <c>Labels</c> of the Things that point to them, with typed constants in the generated <c>Labels</c> class.
+    /// </summary>
+    public static IReadOnlySet<string> LabelRelations { get; } = new HashSet<string>(StringComparer.Ordinal) { "label", "tag" };
+
+    /// <summary>Kinds that are labels even when nothing points to them yet.</summary>
+    public static IReadOnlySet<string> LabelKinds { get; } = new HashSet<string>(StringComparer.Ordinal) { "label", "tag" };
+
     /// <summary>A hint that marks a secondary Thing (diagnostic/config); secondary children are never absorbed.</summary>
     public const string SecondaryHint = "entity_category";
 
@@ -51,8 +60,6 @@ internal static class GenerationRules
         ["radarr"] = "Services",
         ["weather"] = "Online",
         ["rates"] = "Online",
-        ["label"] = "Labels",
-        ["tag"] = "Labels",
     };
 
     /// <summary>Namespace of a provider's generated Thing classes, enumerations and records.</summary>

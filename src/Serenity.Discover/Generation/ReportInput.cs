@@ -11,6 +11,7 @@ namespace Serenity.Discover.Generation;
 /// <param name="Types">Enumerations and records per provider.</param>
 /// <param name="Diagnostics">Warnings and errors.</param>
 /// <param name="Files">The files written; empty when there are errors.</param>
+/// <param name="Labels">Every label name.</param>
 internal sealed record ReportInput(
     DateTimeOffset Timestamp,
     IReadOnlyList<ProviderThings> Discovered,
@@ -21,4 +22,5 @@ internal sealed record ReportInput(
     IReadOnlyDictionary<(string Provider, string Kind), SharedClass> Classes,
     IReadOnlyDictionary<string, ProviderTypes> Types,
     IReadOnlyList<Diagnostic> Diagnostics,
-    IReadOnlyList<string> Files);
+    IReadOnlyList<string> Files,
+    IReadOnlyList<string> Labels);
