@@ -2,6 +2,7 @@ using System.Reflection;
 using Serenity.Automation;
 using Serenity.Automations;
 using Serenity.Model;
+using Serenity.Mqtt;
 using Serenity.Providers.Bnr;
 using Serenity.Providers.Emby;
 using Serenity.Providers.HomeAssistant;
@@ -18,7 +19,8 @@ builder.Configuration.AddUserSecrets(Assembly.GetExecutingAssembly(), optional: 
 builder.Services
     .AddSerenityRuntime<SerenityModel>()
     .AddAutomations<AutomationsMarker>()
-    .Configure<LocationOptions>(builder.Configuration.GetSection("Serenity:Location"));
+    .Configure<LocationOptions>(builder.Configuration.GetSection("Serenity:Location"))
+    .AddSerenityMqtt(o => builder.Configuration.GetSection("Serenity:Mqtt").Bind(o));
 
 // A connector runs only when its provider is configured.
 IConfigurationSection homeAssistant = builder.Configuration.GetSection("Serenity:Providers:HomeAssistant");

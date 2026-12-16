@@ -47,6 +47,11 @@ dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Proxmox:
 # BNR exchange rates: no secret; on by default in src/Serenity.Host/appsettings.json
 # (Serenity:Providers:Bnr:Enabled, Currencies = EUR, USD, GBP, CHF; empty list = all ~35 currencies)
 
+# MQTT (only to create Serenity's own entities in HA; the Mosquitto add-on works as is)
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Mqtt:Host" "homeassistant.lan"
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Mqtt:Username" "serenity"
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Mqtt:Password" "<password>"
+
 # Emby: dashboard > Advanced > API Keys
 dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Emby:BaseUri" "http://<emby-host>:8096"
 dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Emby:ApiKey" "<key>"

@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Serenity.Model\Serenity.Model.csproj" />
+    <ProjectReference Include="..\Serenity.Mqtt\Serenity.Mqtt.csproj" />
   </ItemGroup>
 
 </Project>

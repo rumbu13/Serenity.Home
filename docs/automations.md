@@ -230,6 +230,61 @@ schedule.Daily(new(13, 30), async ct =>
 
 A guest on an offline Proxmox node, or a source that can't be read, is `Unavailable`; it comes back by itself.
 
+## Entities in Home Assistant (MQTT)
+
+Serenity can create its own entities in HA: computed sensors, switches for modes, settings you edit in HA. Take
+`MqttEntities` in the constructor and create them in `Start()`; each is a Thing with triggers and commands, and they
+appear in HA under one device, **Serenity**.
+
+```csharp
+public sealed class HouseModes(SerenityModel model, MqttEntities mqtt, Schedule schedule) : IAutomation
+{
+    public void Start()
+    {
+        var guest = mqtt.Switch("guest_mode", "Guest mode", icon: "mdi:account-multiple");
+        var mode = mqtt.Select("house_mode", "House mode", ["Home", "Away", "Night"]);
+        var nightLevel = mqtt.Number("night_brightness", "Night brightness", min: 1, max: 100, unit: "%");
+        var power = mqtt.Sensor("house_power", "House power", unit: "W", deviceClass: "power");
+        var movie = mqtt.Button("movie_time", "Movie time", icon: "mdi:movie");
+
+        guest.State.WhenOn(model.Lights.GuestRoom.TurnOn(brightnessPct: 50));       // toggled in HA
+        mode.State.When(m => m == "Night", ct => model.Lights.Hallway.TurnOnAsync(brightnessPct: (int)nightLevel.State.Value, cancellationToken: ct));
+        movie.Pressed.When(model.Lights.LivingRoom.TurnOn(brightnessPct: 10));
+        schedule.Every(TimeSpan.FromSeconds(30), ct => power.SetAsync(model.Sensors.GridPower.State.Value, ct));
+    }
+}
+```
+
+| Create | In HA | In code |
+|---|---|---|
+| `Sensor`, `TextSensor`, `BinarySensor` | read-only value | `SetAsync(value)` |
+| `Switch`, `Siren` | toggle | `State`, `TurnOn/TurnOff/Toggle` |
+| `Light`, `Fan` | on/off + brightness / speed % | `State`, `Brightness`/`Percentage`, `TurnOn(level)` |
+| `Number`, `Select`, `Text` | a setting you edit | `State`, `SetAsync` / `SelectAsync` |
+| `Button` | press | `Pressed` event |
+| `Cover`, `Valve` | open/close/stop + position | `State`, `Position`, `OpenAsync`..., `ReportAsync` |
+| `Lock` | lock/unlock/open | `State`, `LockAsync`..., `ReportAsync(LockState.Jammed)` |
+| `Event` | event entity for HA automations | `FireAsync("done")` |
+| `DeviceTracker` | home / away / zone | `SetHomeAsync(true)` |
+| `Notify` | HA's `notify.send_message` target | `Received` event |
+| `Entity(domain, ...)` | any other domain (climate, vacuum, alarm panel...) from its discovery config, `~` = its topic | `PublishAsync(topic, payload)`, `Received` |
+
+- **Commands from HA are accepted at once:** the state changes, is published back, and your triggers fire on it. Your
+  code drives the real thing (relays, other lights) from those triggers; `ReportAsync` corrects the state when needed.
+- **Settings survive restarts:** values are retained on the broker; on start each entity gets its last value back.
+  A brand-new entity starts from a default (off, the minimum, the first option, closed, locked); sensors stay
+  `Unknown` until your code sets them.
+- **Availability:** when Serenity stops or loses the broker, HA shows the entities unavailable.
+- Object ids are lowercase letters, digits and `_`; HA's entity id is `domain.object_id` (`switch.guest_mode`).
+
+Configure the broker once (the Mosquitto add-on in HA works as is):
+
+```sh
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Mqtt:Host" "homeassistant.lan"
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Mqtt:Username" "serenity"
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Mqtt:Password" "<password>"
+```
+
 ## Notifications
 
 HA notify services are commands on the HA instance Thing:

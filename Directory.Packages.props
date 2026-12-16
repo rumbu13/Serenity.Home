@@ -7,6 +7,7 @@
   <ItemGroup>
     <!-- Package versions go here; csproj files reference packages without a version. -->
     <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />
+    <PackageVersion Include="MQTTnet" Version="5.2.0.1603" />
   </ItemGroup>
 
 </Project>
