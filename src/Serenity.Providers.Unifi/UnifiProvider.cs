@@ -86,7 +86,7 @@ public sealed partial class UnifiProvider(IHttpClientFactory httpClientFactory, 
         IEnumerable<IGrouping<string, JsonElement>> groups = known
             .Where(c => Text(c, "mac") is not null
                 && (!string.IsNullOrWhiteSpace(Text(c, "name")) || (c.TryGetProperty("use_fixedip", out JsonElement f) && f.ValueKind == JsonValueKind.True)))
-            .GroupBy(c => SameDeviceKey(c), StringComparer.Ordinal);
+            .GroupBy(c => SameDeviceKey(c, connectedByMac), StringComparer.Ordinal);
 
         foreach (IGrouping<string, JsonElement> group in groups)
         {
@@ -99,9 +99,12 @@ public sealed partial class UnifiProvider(IHttpClientFactory httpClientFactory, 
         return clients;
     }
 
-    private static string SameDeviceKey(JsonElement client)
+    // The same name the Thing gets: alias, else the known hostname, else the hostname of the live connection.
+    private static string SameDeviceKey(JsonElement client, Dictionary<string, JsonElement> connectedByMac)
     {
-        string name = Text(client, "name") is { } alias && !string.IsNullOrWhiteSpace(alias) ? alias : Text(client, "hostname") ?? "";
+        connectedByMac.TryGetValue(Text(client, "mac")!, out JsonElement live);
+        string name = new[] { Text(client, "name"), Text(client, "hostname"), Text(live, "hostname") }
+            .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "";
         string key = string.Concat(name.Where(char.IsLetterOrDigit)).ToUpperInvariant();
         return key.Length > 0 ? "name:" + key : "mac:" + Text(client, "mac")!.ToLowerInvariant();
     }
@@ -115,7 +118,7 @@ public sealed partial class UnifiProvider(IHttpClientFactory httpClientFactory, 
             relations.Add(new("uplink", uplink));
         }
 
-        string? First(string name) => entries.Select(e => Text(e, name)).FirstOrDefault(v => !string.IsNullOrEmpty(v));
+        string? First(string name) => entries.Select(e => Text(e, name)).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
         string? hostname = First("hostname") ?? Text(live, "hostname");
 
         // The lowest MAC is the Id, so the Thing keeps its Id while that entry exists.
