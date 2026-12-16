@@ -331,6 +331,12 @@ logger.LogInformation("Hallway: motion {State}, light {Light}", motion.State.Val
 
 `ToString()` of a property prints `State = True` or `State (Unavailable)`.
 
+## Seeing it run
+
+Open `http://<host>:5080`. **Automations** lists each automation with its triggers, how many times each fired, and
+recent runs with their outcome (a failure shows its message). **Log** shows the same `logger` lines live, and on a
+Thing's page you can check values and run its commands by hand.
+
 ## Not there yet
 
 - Emby's `ItemAdded` is raised on the server only (`model.Embies.Emby.ItemAdded`), not per library.
