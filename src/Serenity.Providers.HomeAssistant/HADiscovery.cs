@@ -1,5 +1,5 @@
 using System.Text.Json;
-using HomeAssistant.Client;
+using HomeAssistant.Client.Models;
 using Serenity.Discovery;
 
 namespace Serenity.Providers.HomeAssistant;
@@ -70,7 +70,7 @@ internal static class HADiscovery
                 ("manufacturer", device.Manufacturer),
                 ("model", device.Model),
                 ("sw_version", device.SwVersion),
-                ("mac", device.Connections?.FirstOrDefault(c => c is ["mac", _])?[1])),
+                ("mac", device.MacAddress)),
         };
 
     private static ThingInfo Entity(HAEntity entity, HAEntityState state, HAServiceCommands commands)

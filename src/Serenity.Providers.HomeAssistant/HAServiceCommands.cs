@@ -1,5 +1,6 @@
 using System.Text.Json;
-using HomeAssistant.Client;
+using HomeAssistant.Client.Models;
+using HomeAssistant.Client.Models.Services;
 using Serenity.Discovery;
 
 namespace Serenity.Providers.HomeAssistant;
