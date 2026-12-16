@@ -1,9 +1,13 @@
 # Automations are scripts, not library code: the performance and API-design rules of the rest of the repo
 # only get in the way here. Everything else (nullability, formatting) still applies.
 [*.cs]
+# Unused values are errors: this catches a command that is built but never executed,
+# light.TurnOff(); instead of await light.TurnOff().ExecuteAsync(ct);  (use _ = ... to ignore a value on purpose)
+csharp_style_unused_value_expression_statement_preference = discard_variable:error
+dotnet_diagnostic.IDE0058.severity = error
+
 dotnet_diagnostic.CA1848.severity = none # LoggerMessage delegates: logger.LogInformation(...) is fine
 dotnet_diagnostic.CA1873.severity = none # expensive logging arguments
 dotnet_diagnostic.CA2254.severity = none # logging templates from variables
 dotnet_diagnostic.CA2007.severity = none # ConfigureAwait
 dotnet_diagnostic.CA1515.severity = none # public types may be internal
-dotnet_diagnostic.IDE0058.severity = none # unused expression values

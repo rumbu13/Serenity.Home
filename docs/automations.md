@@ -70,6 +70,9 @@ restart, dropped connection, a device briefly unavailable).
 
 ## Actions
 
+A command only runs when it is executed: `light.TurnOff();` on its own does nothing, and the build fails with
+IDE0058 (unused value) to catch exactly that. Pass it to a trigger, or execute it inside an action.
+
 A single command can be passed directly:
 
 ```csharp

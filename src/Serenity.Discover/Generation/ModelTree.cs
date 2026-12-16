@@ -112,11 +112,19 @@ internal static class ModelTree
         }
     }
 
-    // A parent without members of its own absorbs its only main child, when the child came through a collapsible relation
+    // A parent without members of its own absorbs its main child, when the child came through a collapsible relation
     // and has no children itself: device "Ceiling Light" + entity light.ceiling → one node with the light's members.
+    // The main child is the only one without an entity_category, or else the only one named exactly like the parent
+    // (HA's convention for a device's main feature): "Office Switch" with switch "Office Switch" and sensor
+    // "Office Switch Power" → Office.Switch.TurnOff() and Office.Switch.Power, not Office.Switch.Switch.
     private static void AbsorbMainChild(ModelNode node)
     {
         List<ModelNode> main = [.. node.Children.Where(c => !c.IsSecondary)];
+        if (main.Count > 1)
+        {
+            main = [.. main.Where(c => Naming.SameName(c.Info.Name, node.Info.Name))];
+        }
+
         if (main is not [{ } only]
             || only.Children.Count > 0
             || only.ParentRelation is not { } relation
