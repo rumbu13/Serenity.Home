@@ -272,7 +272,8 @@ internal sealed class CodeEmitter(
         foreach (IGrouping<string, ContainerMember> clash in members.GroupBy(m => m.Name, StringComparer.Ordinal).Where(g => g.Count() > 1))
         {
             List<string> ids = [.. clash.Select(m => m.Node?.Info.Id ?? m.Group![0].Info.Id)];
-            diagnostics.Error($"Two Things named '{clash.Key}' in {className}: {string.Join(", ", ids)}. Rename one in its source.", ids);
+            string sources = string.Join(", ", clash.Select(m => m.Node is { } node ? $"{node.Info.Id} (named \"{node.Info.Name}\")" : m.Group![0].Info.Id));
+            diagnostics.Error($"Two Things named '{clash.Key}' in {className}: {sources}. Rename one in its source.", ids);
         }
 
         members.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
