@@ -10,6 +10,9 @@
     <File Path="deploy/deploy.ps1" />
     <File Path="deploy/serenity.service" />
   </Folder>
+  <Folder Name="/external/">
+    <Project Path="external/HomeAssistant.Client/src/HomeAssistant.Client/HomeAssistant.Client.csproj" />
+  </Folder>
   <Project Path="src/Serenity.Core/Serenity.Core.csproj" />
   <Project Path="src/Serenity.Providers.HomeAssistant/Serenity.Providers.HomeAssistant.csproj" />
   <Project Path="src/Serenity.Discover/Serenity.Discover.csproj" />

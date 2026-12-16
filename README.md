@@ -9,6 +9,16 @@ services.Emby.WhenMoviePlayed(house.LivingRoom.Light.Dim(10.Percent));
 
 The architecture doc lives in the "Serenity Model" Claude project.
 
+## Clone
+
+```sh
+git clone --recursive https://github.com/rumbu13/Serenity.Home.git
+# existing clone: git submodule update --init
+# pull client changes: git submodule update --remote
+```
+
+`external/HomeAssistant.Client` is a git submodule of `rumbu13/HomeAssistant.Client`.
+
 ## Projects
 
 | Project | Purpose |
