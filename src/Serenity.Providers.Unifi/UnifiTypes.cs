@@ -29,7 +29,7 @@ internal static class UnifiTypes
 
     // Clients come and go, so they are a list on the site rather than Things.
     public static ValueInfo Clients { get; } = new ValueInfo.List(new ValueInfo.Record(
-        "Client",
+        "ConnectedClient",
         [
             new NamedValue("Id", Text),
             new NamedValue("Name", Text),

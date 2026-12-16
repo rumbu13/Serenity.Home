@@ -41,6 +41,18 @@ internal static class ModelGenerator
 
         Dictionary<(string Provider, string Kind), SharedClass> classes = SharedClassBuilder.Build(nodes, types, diagnostics);
 
+        // Thing classes, records and enumerations share the provider's types namespace.
+        foreach (SharedClass shared in classes.Values)
+        {
+            ProviderTypes providerTypes = types[shared.Provider];
+            if (providerTypes.Records.ContainsKey(shared.Name) || providerTypes.Enumerations.ContainsKey(shared.Name))
+            {
+                diagnostics.Error(
+                    $"{shared.Provider}: the class for kind '{shared.Kind}' and a record or enumeration are both named '{shared.Name}'; rename the record or enumeration in the provider.",
+                    nodes.First(n => n.Provider == shared.Provider && (n.Info.Kind == shared.Kind || n.Shape.Kind == shared.Kind)).Info.Id);
+            }
+        }
+
         List<string> rootNames = [.. roots.Keys.Order(StringComparer.Ordinal)];
         List<GeneratedFile> files = [];
         CodeEmitter? emitter = null;
