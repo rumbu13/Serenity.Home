@@ -23,4 +23,10 @@ public interface IThingSink
     /// <param name="eventName">The event name, as in discovery.</param>
     /// <param name="payload">The payload in neutral form (see <see cref="ThingValue"/>); <see langword="null"/> for none.</param>
     void Raise(string thingId, string eventName, object? payload = null);
+
+    /// <summary>
+    /// Says the first full load is done (all states read once). Automations start when every connector is ready, or
+    /// after the runtime's startup timeout. Calling it again does nothing.
+    /// </summary>
+    void Ready();
 }

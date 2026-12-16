@@ -53,6 +53,7 @@ public sealed partial class HomeAssistantConnector(IHAClient client, ILogger<Hom
         try
         {
             await LoadStatesAsync(sink, cancellationToken).ConfigureAwait(false);
+            sink.Ready();
             await foreach (HAStateChangedEvent change in changes.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 Apply(sink, change.EntityId, change.NewState, change.OldState);

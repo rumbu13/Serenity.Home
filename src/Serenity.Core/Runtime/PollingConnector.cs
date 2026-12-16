@@ -44,6 +44,7 @@ public abstract partial class PollingConnector(IProvider provider, ILogger logge
             try
             {
                 await PollAsync(sink, cancellationToken).ConfigureAwait(false);
+                sink.Ready();
                 if (failing)
                 {
                     LogRecovered(logger, Provider);

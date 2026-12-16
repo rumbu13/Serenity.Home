@@ -6,13 +6,14 @@ namespace Serenity.Automation;
 /// <summary>
 /// Triggers for automations: <c>motion.State.WhenOn(light.TurnOn())</c>,
 /// <c>motion.State.WhenOff(light.TurnOff(), @for: TimeSpan.FromMinutes(2))</c>, <c>emby.PlaybackStarted.When(...)</c>.
-/// The first values after startup never trigger, and neither does a value coming back after a gap (unknown or
-/// unavailable, e.g. a dropped connection) unless it differs from the last available one.
+/// Automations start after the initial load. Conditions (<c>WhenOn</c>, <c>When</c>...) start from the value at
+/// subscription and fire on transitions only: not on a first value, and not on a value coming back unchanged after a
+/// gap (unknown or unavailable, e.g. a dropped connection). <c>WhenChanged</c> sees every change, first values included.
 /// Triggers live as long as the runtime.
 /// </summary>
 public static class Triggers
 {
-    /// <summary>Runs <paramref name="action"/> on every change of value or status.</summary>
+    /// <summary>Runs <paramref name="action"/> on every change of value or status, including a first value (old status Unknown).</summary>
     /// <typeparam name="T">The value type.</typeparam>
     /// <param name="property">The property.</param>
     /// <param name="action">What to do, with the change and a token cancelled per <paramref name="mode"/>.</param>
@@ -21,13 +22,7 @@ public static class Triggers
     {
         ArgumentNullException.ThrowIfNull(property);
         AutomationRun run = Run(property, "changed", mode);
-        void Handler(PropertyChange<T> change)
-        {
-            if (change.OldStatus != ValueStatus.Unknown)
-            {
-                run.Start(ct => action(change, ct));
-            }
-        }
+        void Handler(PropertyChange<T> change) => run.Start(ct => action(change, ct));
 
         property.Changed += Handler;
     }
@@ -47,7 +42,9 @@ public static class Triggers
         ArgumentNullException.ThrowIfNull(property);
         ArgumentNullException.ThrowIfNull(condition);
         AutomationRun run = Run(property, "when", mode);
-        bool? held = null; // the condition on the last available value; null before the first one
+        // The condition on the last available value; null until there is one. Seeded now: automations start after the
+        // initial load, so the value at subscription is the starting point, not a change.
+        bool? held = property.Status == ValueStatus.Available ? condition(property.Value) : null;
         void Handler(PropertyChange<T> change)
         {
             // Unknown or unavailable is a gap, not a change: coming back with the same value doesn't trigger.
@@ -66,7 +63,7 @@ public static class Triggers
             held = now;
             if (before is null)
             {
-                return; // the first value after startup
+                return; // the first value of a source that loaded late: a starting point, not a transition
             }
 
             if (now && before == false)

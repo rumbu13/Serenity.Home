@@ -6,6 +6,12 @@ namespace Serenity.Runtime;
 internal sealed class ConnectorSink(SerenityRuntime runtime) : IThingSink
 {
     private readonly ConcurrentDictionary<string, byte> _reported = new(StringComparer.Ordinal);
+    private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Completes when the connector's first full load is done.</summary>
+    public Task ReadyTask => _ready.Task;
+
+    public void Ready() => _ready.TrySetResult();
 
     public void Report(string thingId, IEnumerable<KeyValuePair<string, ThingValue>> values)
     {

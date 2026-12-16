@@ -14,6 +14,9 @@ public abstract record RuntimeEvent(string ThingId, DateTimeOffset Timestamp);
 public sealed record PropertyChanged(string ThingId, string Property, ThingValue Old, ThingValue New, DateTimeOffset Timestamp)
     : RuntimeEvent(ThingId, Timestamp);
 
+/// <summary>Marks a point in the queue: completed when everything queued before it has been dispatched.</summary>
+internal sealed record DispatchBarrier(TaskCompletionSource Reached, DateTimeOffset Timestamp) : RuntimeEvent(string.Empty, Timestamp);
+
 /// <summary>A provider raised an event.</summary>
 /// <param name="ThingId">The Thing's id.</param>
 /// <param name="Name">The event name.</param>

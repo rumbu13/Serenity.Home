@@ -15,6 +15,7 @@ public sealed partial class SerenityRuntime : BackgroundService
 {
     private static readonly TimeSpan[] s_retryDelays = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5)];
     private static readonly TimeSpan s_connectorRestartDelay = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan s_startupTimeout = TimeSpan.FromSeconds(30);
 
     private readonly Channel<IReadOnlyList<RuntimeEvent>> _queue = Channel.CreateUnbounded<IReadOnlyList<RuntimeEvent>>(
         new UnboundedChannelOptions { SingleReader = true });
@@ -103,8 +104,36 @@ public sealed partial class SerenityRuntime : BackgroundService
     {
         Stopping = stoppingToken;
         Task dispatcher = DispatchAsync(stoppingToken);
+        List<(IConnector Connector, ConnectorSink Sink)> connectors = [.. _connectors.Select(c => (c, new ConnectorSink(this)))];
+        List<Task> running = [.. connectors.Select(c => RunConnectorAsync(c.Connector, c.Sink, stoppingToken))];
 
-        // Automations subscribe before any value arrives; the first values after startup don't trigger them.
+        await WaitForInitialLoadAsync(connectors, stoppingToken).ConfigureAwait(false);
+        StartAutomations();
+
+        await Task.WhenAll([dispatcher, .. running]).ConfigureAwait(false);
+    }
+
+    // Automations start once every connector has loaded its states (or the timeout passed, so one source being down
+    // doesn't stop the house), and after the changes of that load have been dispatched: in Start, values are there.
+    private async Task WaitForInitialLoadAsync(List<(IConnector Connector, ConnectorSink Sink)> connectors, CancellationToken stoppingToken)
+    {
+        Task all = Task.WhenAll(connectors.Select(c => c.Sink.ReadyTask));
+        try
+        {
+            await all.WaitAsync(s_startupTimeout, TimeProvider, stoppingToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            LogStartupTimeout(_logger, s_startupTimeout, string.Join(", ", connectors.Where(c => !c.Sink.ReadyTask.IsCompleted).Select(c => c.Connector.Provider)));
+        }
+
+        TaskCompletionSource barrier = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Publish([new DispatchBarrier(barrier, Now)]);
+        await barrier.Task.WaitAsync(stoppingToken).ConfigureAwait(false);
+    }
+
+    private void StartAutomations()
+    {
         foreach (IAutomation automation in _automations)
         {
             try
@@ -117,8 +146,6 @@ public sealed partial class SerenityRuntime : BackgroundService
                 LogAutomationStartFailed(_logger, automation.GetType().Name, ex);
             }
         }
-
-        await Task.WhenAll([dispatcher, .. _connectors.Select(c => RunConnectorAsync(c, stoppingToken))]).ConfigureAwait(false);
     }
 
     internal void Publish(IReadOnlyList<RuntimeEvent> events)
@@ -137,6 +164,12 @@ public sealed partial class SerenityRuntime : BackgroundService
             {
                 foreach (RuntimeEvent runtimeEvent in batch)
                 {
+                    if (runtimeEvent is DispatchBarrier barrier)
+                    {
+                        barrier.Reached.TrySetResult();
+                        continue;
+                    }
+
                     if (!_registry.TryGet(runtimeEvent.ThingId, out Thing? thing))
                     {
                         continue; // not in the generated model (new since the last discovery)
@@ -158,9 +191,8 @@ public sealed partial class SerenityRuntime : BackgroundService
         }
     }
 
-    private async Task RunConnectorAsync(IConnector connector, CancellationToken stoppingToken)
+    private async Task RunConnectorAsync(IConnector connector, ConnectorSink sink, CancellationToken stoppingToken)
     {
-        ConnectorSink sink = new(this);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -206,6 +238,9 @@ public sealed partial class SerenityRuntime : BackgroundService
 
     [LoggerMessage(Level = LogLevel.Error, Message = "A handler failed for {ThingId}")]
     private static partial void LogHandlerFailed(ILogger logger, string thingId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Starting automations after {Timeout} without the initial states of: {Providers}")]
+    private static partial void LogStartupTimeout(ILogger logger, TimeSpan timeout, string providers);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Connector {Provider} starting")]
     private static partial void LogConnectorStarting(ILogger logger, string provider);

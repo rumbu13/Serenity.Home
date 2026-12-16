@@ -4,6 +4,10 @@ An automation is a class in `src/Serenity.Automations` that implements `IAutomat
 finds: there is nothing to register. `Start()` runs once and sets up triggers; the triggers then run for as long as
 the Host does.
 
+`Start()` runs **after the initial load**: every source has been read once, so values are there
+(`model.Rates.BNR.EUR.Value` is today's rate). If a source can't be reached, automations start anyway after 30 s,
+with a warning naming it; its values stay `Unknown` until it comes up, and `WhenChanged` sees them arrive.
+
 > All five sources are live: Home Assistant follows changes as they happen; Proxmox and UniFi are read every 30 s,
 > Emby every 5 s (playback events arrive within that delay), BNR every hour. Change the delays with
 > `Serenity:Providers:<Name>:PollInterval`.
@@ -69,7 +73,7 @@ reads `0` otherwise).
 | `p.WhenOn(action)` / `p.WhenOff(action)` | a `bool` property turns true / false |
 | `p.WhenOver(25, action)` / `p.WhenUnder(10, action)` | a number crosses the threshold |
 | `p.When(v => v == "home", action)` | any condition on the value becomes true |
-| `p.WhenChanged((change, ct) => ...)` | every change of value or status |
+| `p.WhenChanged((change, ct) => ...)` | every change of value or status, including a late first value (`OldStatus` is `Unknown`) |
 | `e.When((payload, ct) => ...)` | an event happens (`emby.PlaybackStarted`, an HA event entity's `Fired`) |
 
 `action` is either a command (`light.TurnOff()`) or an async lambda `ct => ...`.
@@ -82,8 +86,9 @@ motion.State.WhenOff(light.TurnOff(), @for: TimeSpan.FromMinutes(2));
 window.State.WhenOn(ct => NotifyAsync("Window open for 10 minutes", ct), @for: TimeSpan.FromMinutes(10));
 ```
 
-**What never triggers:** the first values after the Host starts, and a value coming back unchanged after a gap (HA
-restart, dropped connection, a device briefly unavailable).
+**Conditions fire on transitions only:** they start from the value when `Start()` subscribes, so a sensor that is
+simply on doesn't trigger `WhenOn`. Neither does a first value from a source that loaded late, or a value coming back
+unchanged after a gap (HA restart, dropped connection, a device briefly unavailable). Use `WhenChanged` to see those.
 
 ## Time
 
