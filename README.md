@@ -44,6 +44,10 @@ dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Proxmox:
 dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Proxmox:Servers:0:IgnoreCertificateErrors" "true"
 # ...same for Servers:1
 
+# Emby: dashboard > Advanced > API Keys
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Emby:BaseUri" "http://<emby-host>:8096"
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Emby:ApiKey" "<key>"
+
 # UniFi: Network > Settings > Control Plane > Integrations > API key
 dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Unifi:BaseUri" "https://192.168.1.1"
 dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Unifi:ApiKey" "<key>"

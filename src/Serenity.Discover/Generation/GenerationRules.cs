@@ -13,7 +13,7 @@ internal static class GenerationRules
     /// Relations that place a Thing under another one in code, in priority order: when a Thing has several, the first wins
     /// (an HA entity goes under its device, not its area).
     /// </summary>
-    public static IReadOnlyList<string> ContainmentRelations { get; } = ["device", "node", "area", "floor", "site", "cluster"];
+    public static IReadOnlyList<string> ContainmentRelations { get; } = ["device", "node", "area", "floor", "site", "cluster", "server"];
 
     /// <summary>
     /// A Thing's own <c>area</c> wins over its <c>device</c> when they differ: a light can be outside while the switch

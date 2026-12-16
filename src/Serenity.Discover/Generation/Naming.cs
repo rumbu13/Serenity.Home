@@ -19,7 +19,8 @@ internal static class Naming
 
     /// <summary>
     /// <c>"Lumină bucătărie"</c> → <c>LuminaBucatarie</c>, <c>brightness_pct</c> → <c>BrightnessPct</c>,
-    /// <c>2nd floor</c> → <c>_2ndFloor</c>. Diacritics are stripped; anything not a letter or digit separates words.
+    /// <c>2nd floor</c> → <c>_2ndFloor</c>, <c>Răzvan's S25</c> → <c>RazvansS25</c>. Diacritics and apostrophes are
+    /// stripped; anything else that is not a letter or digit separates words.
     /// </summary>
     public static string Pascal(string text)
     {
@@ -28,6 +29,11 @@ internal static class Naming
 
         foreach (char c in Diacritics.Strip(text))
         {
+            if (c is '\'' or '\u2019')
+            {
+                continue;
+            }
+
             if (char.IsAsciiLetterOrDigit(c))
             {
                 result.Append(startOfWord ? char.ToUpperInvariant(c) : c);

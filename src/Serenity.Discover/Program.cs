@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Serenity.Discover;
 using Serenity.Discover.Generation;
 using Serenity.Discovery;
+using Serenity.Providers.Emby;
 using Serenity.Providers.HomeAssistant;
 using Serenity.Providers.Proxmox;
 using Serenity.Providers.Unifi;
@@ -42,6 +43,12 @@ IConfigurationSection proxmox = configuration.GetSection("Serenity:Providers:Pro
 if (proxmox.GetSection("Servers").GetChildren().Any())
 {
     services.AddProxmoxProvider(o => proxmox.Bind(o));
+}
+
+IConfigurationSection emby = configuration.GetSection("Serenity:Providers:Emby");
+if (!string.IsNullOrWhiteSpace(emby["ApiKey"]))
+{
+    services.AddEmbyProvider(o => emby.Bind(o));
 }
 
 IConfigurationSection unifi = configuration.GetSection("Serenity:Providers:Unifi");

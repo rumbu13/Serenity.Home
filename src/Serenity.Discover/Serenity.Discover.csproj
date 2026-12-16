@@ -17,6 +17,7 @@
     <ProjectReference Include="..\Serenity.Providers.HomeAssistant\Serenity.Providers.HomeAssistant.csproj" />
     <ProjectReference Include="..\Serenity.Providers.Proxmox\Serenity.Providers.Proxmox.csproj" />
     <ProjectReference Include="..\Serenity.Providers.Unifi\Serenity.Providers.Unifi.csproj" />
+    <ProjectReference Include="..\Serenity.Providers.Emby\Serenity.Providers.Emby.csproj" />
   </ItemGroup>
 
 </Project>

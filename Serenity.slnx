@@ -13,6 +13,7 @@
   </Folder>
   <Project Path="src/HomeAssistant.Client/HomeAssistant.Client.csproj" />
   <Project Path="src/Serenity.Core/Serenity.Core.csproj" />
+  <Project Path="src/Serenity.Providers.Emby/Serenity.Providers.Emby.csproj" />
   <Project Path="src/Serenity.Providers.HomeAssistant/Serenity.Providers.HomeAssistant.csproj" />
   <Project Path="src/Serenity.Providers.Proxmox/Serenity.Providers.Proxmox.csproj" />
   <Project Path="src/Serenity.Providers.Unifi/Serenity.Providers.Unifi.csproj" />
