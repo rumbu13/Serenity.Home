@@ -2,7 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Serenity.Core\Serenity.Core.csproj" />
-    <ProjectReference Include="..\..\external\HomeAssistant.Client\src\HomeAssistant.Client\HomeAssistant.Client.csproj" />
+    <ProjectReference Include="..\HomeAssistant.Client\HomeAssistant.Client.csproj" />
   </ItemGroup>
 
 </Project>

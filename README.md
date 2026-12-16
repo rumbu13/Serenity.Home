@@ -12,17 +12,14 @@ The architecture doc lives in the "Serenity Model" Claude project.
 ## Clone
 
 ```sh
-git clone --recursive https://github.com/rumbu13/Serenity.Home.git
-# existing clone: git submodule update --init
-# pull client changes: git submodule update --remote
+git clone https://github.com/rumbu13/Serenity.Home.git
 ```
-
-`external/HomeAssistant.Client` is a git submodule of `rumbu13/HomeAssistant.Client`.
 
 ## Projects
 
 | Project | Purpose |
 |---|---|
+| `HomeAssistant.Client` | Home Assistant WebSocket/REST/Supervisor client (moved in from its own repository for now) |
 | `Serenity.Core` | Thing, Capabilities, units, state, event stream, automation engine |
 | `Serenity.Providers.*` | One project per data source |
 | `Serenity.Discover` | CLI: discovery, merging, code generation. Does not reference Model/Automations |

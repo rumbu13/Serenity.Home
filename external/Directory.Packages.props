@@ -1,8 +1,0 @@
-<Project>
-
-  <!-- Projects under external/ are separate repositories (git submodules) that pin their own package versions. -->
-  <PropertyGroup>
-    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
-  </PropertyGroup>
-
-</Project>

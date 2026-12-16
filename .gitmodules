@@ -1,3 +1,0 @@
-[submodule "external/HomeAssistant.Client"]
-	path = external/HomeAssistant.Client
-	url = https://github.com/rumbu13/HomeAssistant.Client.git
