@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Serenity.Discover;
 using Serenity.Discover.Generation;
 using Serenity.Discovery;
+using Serenity.Providers.Bnr;
 using Serenity.Providers.Emby;
 using Serenity.Providers.HomeAssistant;
 using Serenity.Providers.Proxmox;
@@ -43,6 +44,12 @@ IConfigurationSection proxmox = configuration.GetSection("Serenity:Providers:Pro
 if (proxmox.GetSection("Servers").GetChildren().Any())
 {
     services.AddProxmoxProvider(o => proxmox.Bind(o));
+}
+
+IConfigurationSection bnr = configuration.GetSection("Serenity:Providers:Bnr");
+if (bnr.GetValue<bool>("Enabled"))
+{
+    services.AddBnrProvider(o => bnr.Bind(o));
 }
 
 IConfigurationSection emby = configuration.GetSection("Serenity:Providers:Emby");

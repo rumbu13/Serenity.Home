@@ -44,6 +44,9 @@ dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Proxmox:
 dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Proxmox:Servers:0:IgnoreCertificateErrors" "true"
 # ...same for Servers:1
 
+# BNR exchange rates: no secret; on by default in src/Serenity.Host/appsettings.json
+# (Serenity:Providers:Bnr:Enabled, Currencies = EUR, USD, GBP, CHF; empty list = all ~35 currencies)
+
 # Emby: dashboard > Advanced > API Keys
 dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Emby:BaseUri" "http://<emby-host>:8096"
 dotnet user-secrets --project src/Serenity.Host set "Serenity:Providers:Emby:ApiKey" "<key>"
