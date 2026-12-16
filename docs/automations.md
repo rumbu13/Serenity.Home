@@ -27,6 +27,9 @@ public sealed class HallwayLight(SerenityModel model, ILogger<HallwayLight> logg
 }
 ```
 
+Anything registered in the Host can go in the constructor (`ILogger<T>`, `TimeProvider`, ...). One class can hold
+several related triggers.
+
 ## Finding Things
 
 Besides the tree (`model.House.UpperFloor.Office.Switch`), every Thing is in a flat index for its kind, by name:
@@ -42,9 +45,6 @@ model.Players.LivingRoomTV
 
 The index is the kind before its first dot (`sensor.temperature` → `Sensors`), and names are the source names. Both
 paths lead to the same object.
-
-Anything registered in the Host can go in the constructor (`ILogger<T>`, `TimeProvider`, ...). One class can hold
-several related triggers.
 
 ## Reading values
 
