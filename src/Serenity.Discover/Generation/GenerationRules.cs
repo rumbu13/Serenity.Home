@@ -16,6 +16,12 @@ internal static class GenerationRules
     public static IReadOnlyList<string> ContainmentRelations { get; } = ["device", "node", "area", "floor", "cluster"];
 
     /// <summary>
+    /// A Thing's own <c>area</c> wins over its <c>device</c> when they differ: a light can be outside while the switch
+    /// (device) that drives it is inside. Without its own area, or in the same area, the Thing stays under its device.
+    /// </summary>
+    public static (string Relation, string OverriddenBy) AreaOverride { get; } = ("device", "area");
+
+    /// <summary>
     /// Containment relations along which a parent absorbs its only main child (an HA device absorbs its one main entity).
     /// </summary>
     public static IReadOnlySet<string> CollapsibleRelations { get; } = new HashSet<string>(StringComparer.Ordinal) { "device" };

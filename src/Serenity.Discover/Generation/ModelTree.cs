@@ -77,13 +77,21 @@ internal static class ModelTree
             break;
         }
 
-        // An entity can be in another area than its device; code follows the device, so say so.
-        if (node.ParentRelation == "device"
-            && node.Info.Relations.FirstOrDefault(r => r.Name == "area")?.Target is { } ownArea
-            && node.Parent!.Info.Relations.FirstOrDefault(r => r.Name == "area")?.Target is { } deviceArea
-            && ownArea != deviceArea)
+        // A Thing's own area wins over its device when they differ (or the device has none): light outside, switch inside.
+        (string overridden, string by) = GenerationRules.AreaOverride;
+        if (node.ParentRelation == overridden
+            && node.Info.Relations.FirstOrDefault(r => r.Name == by)?.Target is { } ownArea
+            && node.Parent!.Info.Relations.FirstOrDefault(r => r.Name == by)?.Target != ownArea)
         {
-            diagnostics.Warn($"{node.Info.Id}: in area '{ownArea}' but its device is in '{deviceArea}'; placed under the device.", node.Info.Id, node.Parent.Info.Id);
+            if (byId.TryGetValue(ownArea, out ModelNode? area))
+            {
+                node.Parent = area;
+                node.ParentRelation = by;
+            }
+            else
+            {
+                diagnostics.Warn($"{node.Info.Id}: '{by}' points to unknown Thing '{ownArea}'; kept under its {overridden}.", node.Info.Id);
+            }
         }
     }
 
