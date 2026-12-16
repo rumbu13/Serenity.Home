@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using HomeAssistant.Client.Models;
 using Serenity.Discovery;
@@ -30,8 +29,11 @@ internal static class HAStateTypes
         ["weather"] = ["clear-night", "cloudy", "exceptional", "fog", "hail", "lightning", "lightning-rainy", "partlycloudy", "pouring", "rainy", "snowy", "snowy-rainy", "sunny", "windy", "windy-variant"],
     };
 
-    // Domains whose state is the timestamp of the last press / event / activation.
-    private static readonly HashSet<string> s_lastTriggered = ["button", "input_button", "scene", "event"];
+    // Domains whose state is the timestamp of the last press / event / activation / update.
+    private static readonly HashSet<string> s_lastTriggered =
+    [
+        "button", "input_button", "scene", "event", "image", "tts", "stt", "notify", "conversation", "wake_word", "ai_task",
+    ];
 
     public static (string Kind, ValueInfo Type) For(string domain, string? deviceClass, HAEntityState state)
     {
@@ -58,7 +60,9 @@ internal static class HAStateTypes
             "select" or "input_select" => ($"{domain}.{HAIds.ObjectIdOf(state.EntityId)}", Options(state)),
             "counter" => (domain, ValueInfo.Of<long>()),
             "zone" => (domain, ValueInfo.Of<int>()), // number of persons in the zone
-            _ => (domain, Infer(state.State)),
+            // Unknown domains: string. Guessing from the current value would give one entity a timestamp and another
+            // (currently "unknown") a string, and one kind must have one shape.
+            _ => (domain, ValueInfo.Of<string>()),
         };
     }
 
@@ -100,13 +104,6 @@ internal static class HAStateTypes
 
         return new ValueInfo.Enumeration(Pascal(state.EntityId) + "Option", options);
     }
-
-    /// <summary>Fallback for domains without a rule: guess from the current value.</summary>
-    private static ValueInfo.Primitive Infer(string state) =>
-        state is "on" or "off" ? ValueInfo.Of<bool>()
-        : double.TryParse(state, NumberStyles.Float, CultureInfo.InvariantCulture, out _) ? ValueInfo.Of<double>()
-        : DateTimeOffset.TryParse(state, CultureInfo.InvariantCulture, out _) ? ValueInfo.Of<DateTimeOffset>()
-        : ValueInfo.Of<string>();
 
     private static bool Has(HAEntityState state, string name) =>
         state.Attributes?.ContainsKey(name) == true;

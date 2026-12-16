@@ -233,6 +233,19 @@ internal sealed class CodeEmitter(
             member.Name = renamed;
         }
 
+        // Siblings of different kinds with the same name are normal (a Motion switch and a Motion binary sensor on one
+        // camera): each gets its kind as suffix. Only a clash within one kind is an error.
+        foreach (IGrouping<string, ContainerMember> clash in members.GroupBy(m => m.Name, StringComparer.Ordinal).Where(g => g.Count() > 1).ToList())
+        {
+            if (clash.All(m => m.Node is not null) && clash.Select(m => KindWord(m.Node!)).Distinct(StringComparer.Ordinal).Count() == clash.Count())
+            {
+                foreach (ContainerMember member in clash)
+                {
+                    member.Name += KindWord(member.Node!);
+                }
+            }
+        }
+
         foreach (IGrouping<string, ContainerMember> clash in members.GroupBy(m => m.Name, StringComparer.Ordinal).Where(g => g.Count() > 1))
         {
             List<string> ids = [.. clash.Select(m => m.Node?.Info.Id ?? m.Group![0].Info.Id)];
@@ -241,6 +254,9 @@ internal sealed class CodeEmitter(
 
         members.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
     }
+
+    // "binary_sensor.battery" -> "BinarySensor"; the absorbed child's kind for a device that absorbed one.
+    private static string KindWord(ModelNode node) => Naming.Pascal(node.Shape.Kind.Split('.')[0]);
 
     // The definition a node is created with. An absorbed child provides the id, kind and relations (its values are the
     // ones that change); the node keeps its own name.

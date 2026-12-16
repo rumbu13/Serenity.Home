@@ -74,6 +74,9 @@ internal static class Naming
         return rest.Length == 0 ? name : rest;
     }
 
+    /// <summary>Whether two names are the same, ignoring case, diacritics and punctuation.</summary>
+    public static bool SameName(string a, string b) => string.Equals(Pascal(a), Pascal(b), StringComparison.OrdinalIgnoreCase);
+
     /// <summary>A simple English plural for group names: <c>Person</c> → <c>Persons</c>, <c>Switch</c> → <c>Switches</c>.</summary>
     public static string Plural(string word) =>
         word.EndsWith('s') || word.EndsWith('x') || word.EndsWith("ch", StringComparison.Ordinal) || word.EndsWith("sh", StringComparison.Ordinal)

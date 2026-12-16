@@ -125,12 +125,19 @@ internal static class ModelTree
     }
 
     // "Ceiling Light Temperature" under "Ceiling Light" → "Temperature"; tried against each ancestor, nearest first.
+    // A Thing named exactly like its parent ("Kitchen Smoke" siren of device "Kitchen Smoke") is named by its kind
+    // ("Siren"), instead of falling through to an ancestor ("Kitchen") and colliding with its siblings.
     private static string StripAncestorPrefix(ModelNode node)
     {
+        if (node.Parent is { } parent && Naming.SameName(node.DisplayName, parent.DisplayName))
+        {
+            return node.Info.Kind.Split('.')[0];
+        }
+
         for (ModelNode? ancestor = node.Parent; ancestor is not null; ancestor = ancestor.Parent)
         {
             string stripped = Naming.StripPrefix(node.DisplayName, ancestor.DisplayName);
-            if (!ReferenceEquals(stripped, node.DisplayName) && stripped != node.DisplayName)
+            if (stripped != node.DisplayName)
             {
                 return stripped;
             }
