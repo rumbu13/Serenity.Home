@@ -79,35 +79,39 @@ public sealed partial class UnifiProvider(IHttpClientFactory httpClientFactory, 
             }
         }
 
+        // Entries you gave the same name are one device seen with several MACs (Wi-Fi and Ethernet, two NICs,
+        // a phone's private MAC), so they become one Thing. Unnamed fixed-IP clients stay one Thing per MAC.
         List<ThingInfo> clients = [];
-        foreach (JsonElement client in known)
-        {
-            string? mac = Text(client, "mac")?.ToLowerInvariant();
-            string? name = Text(client, "name");
-            bool fixedIp = client.TryGetProperty("use_fixedip", out JsonElement f) && f.ValueKind == JsonValueKind.True;
-            if (mac is null || (string.IsNullOrWhiteSpace(name) && !fixedIp))
-            {
-                continue;
-            }
+        IEnumerable<IGrouping<string, JsonElement>> groups = known
+            .Where(c => Text(c, "mac") is not null
+                && (!string.IsNullOrWhiteSpace(Text(c, "name")) || (c.TryGetProperty("use_fixedip", out JsonElement f) && f.ValueKind == JsonValueKind.True)))
+            .GroupBy(c => Text(c, "name")?.Trim() is { Length: > 0 } name ? "name:" + name.ToUpperInvariant() : "mac:" + Text(c, "mac")!.ToLowerInvariant(), StringComparer.Ordinal);
 
-            connectedByMac.TryGetValue(mac, out JsonElement live);
-            clients.Add(Client(siteId, mac, client, live, deviceByMac));
+        foreach (IGrouping<string, JsonElement> group in groups)
+        {
+            List<JsonElement> entries = [.. group.OrderBy(c => Text(c, "mac"), StringComparer.OrdinalIgnoreCase)];
+            List<string> macs = [.. entries.Select(c => Text(c, "mac")!.ToLowerInvariant())];
+            JsonElement live = macs.Select(m => connectedByMac.TryGetValue(m, out JsonElement l) ? l : default).FirstOrDefault(l => l.ValueKind == JsonValueKind.Object);
+            clients.Add(Client(siteId, macs, entries, live, deviceByMac));
         }
 
         return clients;
     }
 
-    private static ThingInfo Client(string siteId, string mac, JsonElement known, JsonElement live, Dictionary<string, string> deviceByMac)
+    private static ThingInfo Client(string siteId, List<string> macs, List<JsonElement> entries, JsonElement live, Dictionary<string, string> deviceByMac)
     {
         List<RelationInfo> relations = [new("site", SiteId(siteId))];
-        string? uplinkMac = Text(live, "sw_mac") ?? Text(live, "ap_mac") ?? Text(known, "last_uplink_mac");
+        string? uplinkMac = Text(live, "sw_mac") ?? Text(live, "ap_mac") ?? entries.Select(e => Text(e, "last_uplink_mac")).FirstOrDefault(m => m is not null);
         if (uplinkMac is not null && deviceByMac.TryGetValue(uplinkMac, out string? uplink))
         {
             relations.Add(new("uplink", uplink));
         }
 
-        string? hostname = Text(known, "hostname") ?? Text(live, "hostname");
-        return new ThingInfo($"unifi:client/{mac}", Text(known, "name") ?? hostname ?? mac, "client")
+        string? First(string name) => entries.Select(e => Text(e, name)).FirstOrDefault(v => !string.IsNullOrEmpty(v));
+        string? hostname = First("hostname") ?? Text(live, "hostname");
+
+        // The lowest MAC is the Id, so the Thing keeps its Id while that entry exists.
+        return new ThingInfo($"unifi:client/{macs[0]}", First("name") ?? hostname ?? macs[0], "client")
         {
             Relations = relations,
             Properties =
@@ -121,11 +125,11 @@ public sealed partial class UnifiProvider(IHttpClientFactory httpClientFactory, 
             ],
             Commands = [new("Block"), new("Unblock"), new("Reconnect")],
             Hints = Hints(
-                ("mac", mac),
-                ("ip", Text(known, "fixed_ip") ?? Text(live, "ip")),
+                ("mac", string.Join(",", macs)),
+                ("ip", First("fixed_ip") ?? Text(live, "ip")),
                 ("hostname", hostname),
-                ("manufacturer", Text(known, "oui")),
-                ("note", Text(known, "note"))),
+                ("manufacturer", First("oui")),
+                ("note", First("note"))),
         };
     }
 
