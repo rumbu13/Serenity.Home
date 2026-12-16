@@ -81,7 +81,7 @@ public sealed partial class UnifiProvider(IHttpClientFactory httpClientFactory, 
 
         // Entries with the same name are one device seen with several MACs (Wi-Fi and Ethernet, two NICs, a phone's
         // private MAC), so they become one Thing. The name is the alias, else the hostname, compared by letters and
-        // digits only ("Razvan Laptop", "razvan-laptop"), as they would give the same C# name anyway.
+        // digits only, without diacritics ("Răzvan Laptop", "razvan-laptop"), as they would give the same C# name anyway.
         List<ThingInfo> clients = [];
         IEnumerable<IGrouping<string, JsonElement>> groups = known
             .Where(c => Text(c, "mac") is not null
@@ -105,7 +105,7 @@ public sealed partial class UnifiProvider(IHttpClientFactory httpClientFactory, 
         connectedByMac.TryGetValue(Text(client, "mac")!, out JsonElement live);
         string name = new[] { Text(client, "name"), Text(client, "hostname"), Text(live, "hostname") }
             .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "";
-        string key = string.Concat(name.Where(char.IsLetterOrDigit)).ToUpperInvariant();
+        string key = string.Concat(Diacritics.Strip(name).Where(char.IsLetterOrDigit)).ToUpperInvariant();
         return key.Length > 0 ? "name:" + key : "mac:" + Text(client, "mac")!.ToLowerInvariant();
     }
 
