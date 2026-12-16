@@ -13,8 +13,6 @@ public sealed class BnrProvider(IHttpClientFactory httpClientFactory, IOptions<B
     /// <summary>The name of the HTTP client used for the feed.</summary>
     public const string HttpClientName = "Serenity.Bnr";
 
-    private static readonly XNamespace s_ns = "http://www.bnr.ro/xsd";
-
     /// <inheritdoc/>
     public string Name => "Bnr";
 
@@ -23,15 +21,23 @@ public sealed class BnrProvider(IHttpClientFactory httpClientFactory, IOptions<B
     {
         BnrOptions settings = options.Value;
         HttpClient http = httpClientFactory.CreateClient(HttpClientName);
-        await using Stream stream = await http.GetStreamAsync(settings.FeedUri, cancellationToken).ConfigureAwait(false);
+        using HttpResponseMessage response = await http.GetAsync(settings.FeedUri, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentType?.MediaType is { } mediaType && !mediaType.Contains("xml", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"BNR returned {mediaType} instead of XML from {settings.FeedUri}; the feed may have moved (set Serenity:Providers:Bnr:FeedUri).");
+        }
+
+        await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         XDocument feed = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
 
         HashSet<string> wanted = new(settings.Currencies, StringComparer.OrdinalIgnoreCase);
         List<PropertyInfo> properties = [new("Date", ValueInfo.Of<DateOnly>())];
 
-        // The latest Cube holds today's rates; the currency set is the same every day.
-        XElement? cube = feed.Descendants(s_ns + "Cube").LastOrDefault();
-        foreach (XElement rate in cube?.Elements(s_ns + "Rate") ?? [])
+        // The latest Cube holds today's rates; the currency set is the same every day. Elements are matched by local
+        // name, since the namespace changed from http:// to https://www.bnr.ro/xsd with the move.
+        XElement? cube = feed.Descendants().LastOrDefault(e => e.Name.LocalName == "Cube");
+        foreach (XElement rate in cube?.Elements().Where(e => e.Name.LocalName == "Rate") ?? [])
         {
             string? currency = (string?)rate.Attribute("currency");
             if (currency is null || (wanted.Count > 0 && !wanted.Contains(currency)))

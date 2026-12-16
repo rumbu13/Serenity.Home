@@ -6,8 +6,8 @@ public sealed class BnrOptions
     /// <summary>Turns the provider on. The feed is public, so there is no secret to switch on.</summary>
     public bool Enabled { get; set; }
 
-    /// <summary>The daily reference rates feed.</summary>
-    public Uri FeedUri { get; set; } = new("https://www.bnr.ro/nbrfxrates.xml");
+    /// <summary>The daily reference rates feed (moved from www.bnr.ro to curs.bnr.ro in August 2026).</summary>
+    public Uri FeedUri { get; set; } = new("https://curs.bnr.ro/nbrfxrates.xml");
 
     /// <summary>The currencies to expose (<c>EUR</c>, <c>USD</c>...). Empty means every currency in the feed.</summary>
     public IList<string> Currencies { get; } = [];
