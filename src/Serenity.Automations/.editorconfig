@@ -11,3 +11,4 @@ dotnet_diagnostic.CA1873.severity = none # expensive logging arguments
 dotnet_diagnostic.CA2254.severity = none # logging templates from variables
 dotnet_diagnostic.CA2007.severity = none # ConfigureAwait
 dotnet_diagnostic.CA1515.severity = none # public types may be internal
+dotnet_diagnostic.CA2016.severity = none # forwarding the token is optional (fire and forget: _ = light.TurnOffAsync();)

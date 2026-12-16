@@ -86,7 +86,9 @@ internal static class Naming
 
     /// <summary>A simple English plural for group names: <c>Person</c> → <c>Persons</c>, <c>Switch</c> → <c>Switches</c>.</summary>
     public static string Plural(string word) =>
-        word.EndsWith('s') || word.EndsWith('x') || word.EndsWith("ch", StringComparison.Ordinal) || word.EndsWith("sh", StringComparison.Ordinal)
+        word.EndsWith('s') && !word.EndsWith("ss", StringComparison.Ordinal) && !word.EndsWith("us", StringComparison.Ordinal) && !word.EndsWith("is", StringComparison.Ordinal)
+            ? word // already plural (Rates)
+            : word.EndsWith('s') || word.EndsWith('x') || word.EndsWith("ch", StringComparison.Ordinal) || word.EndsWith("sh", StringComparison.Ordinal)
             ? word + "es"
             : word.EndsWith('y') && word.Length > 1 && !"aeiou".Contains(word[^2], StringComparison.Ordinal)
                 ? word[..^1] + "ies"

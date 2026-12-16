@@ -27,6 +27,22 @@ public sealed class HallwayLight(SerenityModel model, ILogger<HallwayLight> logg
 }
 ```
 
+## Finding Things
+
+Besides the tree (`model.House.UpperFloor.Office.Switch`), every Thing is in a flat index for its kind, by name:
+
+```csharp
+model.Areas.Office                       // every area, without the floor
+model.Lights.OfficeSwitch                // every light, wherever it sits
+model.Sensors.OfficeThermostatTemperature
+model.BinarySensors.HallwayMotion
+model.Lxcs.Pve1Immich                    // a name used twice gets its parents in front
+model.Players.LivingRoomTV
+```
+
+The index is the kind before its first dot (`sensor.temperature` → `Sensors`), and names are the source names. Both
+paths lead to the same object.
+
 Anything registered in the Host can go in the constructor (`ILogger<T>`, `TimeProvider`, ...). One class can hold
 several related triggers.
 
@@ -70,15 +86,20 @@ restart, dropped connection, a device briefly unavailable).
 
 ## Actions
 
-A command only runs when it is executed: `light.TurnOff();` on its own does nothing, and the build fails with
-IDE0058 (unused value) to catch exactly that. Pass it to a trigger, or execute it inside an action.
+Every command comes in two forms:
 
-A single command can be passed directly:
+| Form | What it is | Use it |
+|---|---|---|
+| `light.TurnOn(brightnessPct: 30)` | the action, not run yet | to pass to a trigger |
+| `light.TurnOnAsync(brightnessPct: 30, cancellationToken: ct)` | runs it now | inside an action: `await` it, or `_ =` it to fire and forget |
 
 ```csharp
-button.State.WhenChanged((_, ct) => light.TurnOn(brightnessPct: 100).ExecuteAsync(ct));
-motion.State.WhenOn(light.TurnOn(brightnessPct: 30, transition: 2));
+motion.State.WhenOn(light.TurnOn(brightnessPct: 30, transition: 2));   // run on every trigger
+await light.TurnOffAsync(cancellationToken: ct);                        // inside an action
+_ = fan.TurnOffAsync();                                                 // fire and forget
 ```
+
+`light.TurnOff();` on its own does nothing; the build fails with IDE0058 (unused value) to catch that.
 
 Several steps, delays or logic go in an async lambda. Pass `ct` along: it is cancelled when the run is restarted or the
 Host stops.
@@ -86,17 +107,20 @@ Host stops.
 ```csharp
 motion.State.WhenOn(async ct =>
 {
-    await light.TurnOn(brightnessPct: 100).ExecuteAsync(ct);
+    await light.TurnOnAsync(brightnessPct: 100, cancellationToken: ct);
     await Task.Delay(TimeSpan.FromSeconds(30), ct);
-    await light.TurnOn(brightnessPct: 20).ExecuteAsync(ct);
+    await light.TurnOnAsync(brightnessPct: 20, cancellationToken: ct);
 });
 ```
 
-`await light.TurnOff();` also works (without a token). Commands run in the order awaited; to run them together:
+Commands run in the order awaited; to run them together:
 
 ```csharp
-await Task.WhenAll(lamp1.TurnOff().ExecuteAsync(ct), lamp2.TurnOff().ExecuteAsync(ct));
+await Task.WhenAll(lamp1.TurnOffAsync(cancellationToken: ct), lamp2.TurnOffAsync(cancellationToken: ct));
 ```
+
+The token comes last, after the optional parameters, so name it (`cancellationToken: ct`); for a command without
+parameters it can be positional (`player.PauseAsync(ct)`).
 
 A failed command is retried twice (after 1 s and 5 s), then logged and thrown; the automation's run stops there, the
 others keep going.
@@ -110,7 +134,7 @@ motion.State.WhenOn(async ct =>
 {
     if (model.House.Persons.Rares.State.Value != "home") return;
     if (light.State.Value) return;                       // already on
-    await light.TurnOn(brightnessPct: 40).ExecuteAsync(ct);
+    await light.TurnOnAsync(brightnessPct: 40, cancellationToken: ct);
 });
 ```
 
@@ -134,8 +158,8 @@ HA notify services are commands on the HA instance Thing:
 
 ```csharp
 var ha = model.Services.HomeAssistant;
-await ha.NotifyMobileAppRazvanPhone("Washing machine finished", title: "House").ExecuteAsync(ct);
-await ha.NotifyPersistentNotification("Shown in the HA sidebar").ExecuteAsync(ct);
+await ha.NotifyMobileAppRazvanPhoneAsync("Washing machine finished", title: "House", cancellationToken: ct);
+await ha.NotifyPersistentNotificationAsync("Shown in the HA sidebar", cancellationToken: ct);
 ```
 
 ## Many Things at once
@@ -144,7 +168,7 @@ await ha.NotifyPersistentNotification("Shown in the HA sidebar").ExecuteAsync(ct
 // every light in the house, wherever it sits
 foreach (Light light in model.Registry.OfType<Light>().Where(l => l.State.Value))
 {
-    await light.TurnOff().ExecuteAsync(ct);
+    await light.TurnOffAsync(cancellationToken: ct);
 }
 
 // everything labelled CR1632 in HA (labels become Labels.* constants)
@@ -162,7 +186,7 @@ Triggers can be set in a loop too:
 foreach (SensorBattery battery in model.Registry.OfType<SensorBattery>())
 {
     battery.State.WhenUnder(15, ct => model.Services.HomeAssistant
-        .NotifyMobileAppRazvanPhone($"{battery.Name} battery low").ExecuteAsync(ct));
+        .NotifyMobileAppRazvanPhoneAsync($"{battery.Name} battery low", cancellationToken: ct));
 }
 ```
 

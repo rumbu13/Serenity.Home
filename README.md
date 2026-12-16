@@ -92,8 +92,10 @@ public sealed class HallwayLight(SerenityModel model) : IAutomation
 Triggers: `WhenOn`, `WhenOff`, `WhenOver`, `WhenUnder`, `When(condition, ...)`, `WhenChanged`, and `When` on events
 (`emby.PlaybackStarted.When(...)`). Each takes a command or an async action, an optional `@for`, and a run mode
 (`Restart` by default, `Ignore`, `Parallel`). The first values after startup never trigger, and neither does a value
-coming back unchanged after a dropped connection. `await light.TurnOn()` works inside actions; failed commands are
-retried twice, then logged.
+coming back unchanged after a dropped connection. Inside actions use the `…Async` form of a command
+(`await light.TurnOffAsync(cancellationToken: ct)`, or `_ = light.TurnOffAsync()` to fire and forget); failed commands
+are retried twice, then logged. Shortcuts: every Thing is also in a flat index by kind (`model.Lights.OfficeSwitch`,
+`model.Areas.Office`).
 
 Stop the LXC instance first (`systemctl stop serenity`), or both will run automations.
 

@@ -106,7 +106,8 @@ internal static class SharedClassBuilder
             }
 
             string memberName = Unique(shared, Naming.Pascal(command.Key), "Command");
-            shared.Commands.Add(new CommandMember(memberName, command.Key, [.. parameters.Where(p => !p.Optional), .. parameters.Where(p => p.Optional)]));
+            string asyncName = Unique(shared, memberName + "Async", "Command");
+            shared.Commands.Add(new CommandMember(memberName, asyncName, command.Key, [.. parameters.Where(p => !p.Optional), .. parameters.Where(p => p.Optional)]));
         }
     }
 

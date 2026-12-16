@@ -66,6 +66,7 @@ internal static class ModelGenerator
             files.Add(CodeEmitter.EmitLabels(labelNames.Values));
             files.AddRange(rootNames.Select(r => emitter.EmitRoot(r, roots[r])));
             files.AddRange(types.Values.OrderBy(t => t.Provider, StringComparer.Ordinal).Select(emitter.EmitTypes));
+            files.Add(IndexEmitter.Emit(emitter.Things, rootNames, diagnostics));
         }
 
         List<string> summary =
