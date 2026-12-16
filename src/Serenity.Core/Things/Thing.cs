@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Serenity.Runtime;
 
 namespace Serenity.Things;
 
@@ -6,7 +7,6 @@ namespace Serenity.Things;
 /// Anything in the house model: a device, entity, area, container, service, feed, person. Generated classes derive from
 /// <see cref="Thing{TSelf}"/> and expose typed members over the untyped accessors here.
 /// </summary>
-/// <remarks>Runtime skeleton: values are not bound to providers yet; that comes with the automation phase.</remarks>
 public abstract class Thing
 {
     private readonly ConcurrentDictionary<string, object> _members = new(StringComparer.Ordinal);
@@ -37,7 +37,10 @@ public abstract class Thing
     public IReadOnlyList<string> Labels => Definition.Labels;
 
     /// <summary>The registry this Thing belongs to.</summary>
-    protected ThingRegistry Registry { get; }
+    protected internal ThingRegistry Registry { get; }
+
+    /// <summary>Raised after any property of this Thing changed (value or status), with neutral values.</summary>
+    public event Action<PropertyChanged>? Changed;
 
     /// <summary>Identity and relations, as discovered.</summary>
     protected ThingDefinition Definition { get; }
@@ -46,18 +49,18 @@ public abstract class Thing
     /// <typeparam name="T">The value type.</typeparam>
     /// <param name="name">The property name.</param>
     protected ThingProperty<T> GetProperty<T>(string name) =>
-        (ThingProperty<T>)_members.GetOrAdd($"p:{name}", static (_, n) => new ThingProperty<T>(n), name);
+        (ThingProperty<T>)_members.GetOrAdd($"p:{name}", static (_, s) => new ThingProperty<T>(s.Thing, s.Name), (Thing: this, Name: name));
 
     /// <summary>Gets an event without payload by name; the same instance on every call.</summary>
     /// <param name="name">The event name.</param>
     protected ThingEvent GetEvent(string name) =>
-        (ThingEvent)_members.GetOrAdd($"e:{name}", static (_, n) => new ThingEvent(n), name);
+        (ThingEvent)_members.GetOrAdd($"e:{name}", static (_, s) => new ThingEvent(s.Thing, s.Name), (Thing: this, Name: name));
 
     /// <summary>Gets an event with a payload by name; the same instance on every call.</summary>
     /// <typeparam name="T">The payload type.</typeparam>
     /// <param name="name">The event name.</param>
     protected ThingEvent<T> GetEvent<T>(string name) =>
-        (ThingEvent<T>)_members.GetOrAdd($"e:{name}", static (_, n) => new ThingEvent<T>(n), name);
+        (ThingEvent<T>)_members.GetOrAdd($"e:{name}", static (_, s) => new ThingEvent<T>(s.Thing, s.Name), (Thing: this, Name: name));
 
     /// <summary>Describes a command call; nothing runs until it is executed.</summary>
     /// <param name="command">The command name.</param>
@@ -74,4 +77,29 @@ public abstract class Thing
 
     /// <inheritdoc/>
     public override string ToString() => $"{Name} ({Id})";
+
+    /// <summary>Executes a command through the runtime.</summary>
+    internal Task ExecuteAsync(CommandCall call, CancellationToken cancellationToken) =>
+        Registry.Runtime?.ExecuteAsync(call, cancellationToken)
+        ?? throw new InvalidOperationException($"Can't run {call.Command} on {this}: the Serenity runtime isn't running.");
+
+    /// <summary>Hands a change or event to the members that have been used (nothing listens on the others).</summary>
+    internal void Dispatch(RuntimeEvent runtimeEvent)
+    {
+        switch (runtimeEvent)
+        {
+            case PropertyChanged change:
+                if (_members.TryGetValue($"p:{change.Property}", out object? property))
+                {
+                    ((IChangeTarget)property).Notify(change);
+                }
+
+                Changed?.Invoke(change);
+                break;
+
+            case EventRaised raised when _members.TryGetValue($"e:{raised.Name}", out object? thingEvent):
+                ((IEventTarget)thingEvent).Notify(raised.Payload);
+                break;
+        }
+    }
 }

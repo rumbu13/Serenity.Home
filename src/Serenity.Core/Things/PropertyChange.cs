@@ -6,4 +6,5 @@ namespace Serenity.Things;
 /// <param name="OldStatus">The previous status.</param>
 /// <param name="NewValue">The new value.</param>
 /// <param name="NewStatus">The new status.</param>
-public readonly record struct PropertyChange<T>(T? OldValue, ValueStatus OldStatus, T? NewValue, ValueStatus NewStatus);
+/// <param name="Timestamp">When it changed.</param>
+public readonly record struct PropertyChange<T>(T? OldValue, ValueStatus OldStatus, T? NewValue, ValueStatus NewStatus, DateTimeOffset Timestamp);

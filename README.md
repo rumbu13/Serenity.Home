@@ -63,8 +63,36 @@ Listing both servers of a cluster is fine (duplicates are dropped) and keeps dis
 ## Run locally
 
 ```sh
+dotnet run --project src/Serenity.Discover   # after HA changes; commit src/Serenity.Model/Generated
 dotnet run --project src/Serenity.Host
 ```
+
+## Write an automation
+
+Add a class to `src/Serenity.Automations`; every `IAutomation` there starts with the Host.
+
+```csharp
+using Serenity.Automation;
+using Serenity.Model;
+
+namespace Serenity.Automations;
+
+public sealed class HallwayLight(SerenityModel model) : IAutomation
+{
+    public void Start()
+    {
+        var hallway = model.House.GroundFloor.Hallway;
+        hallway.Motion.State.WhenOn(hallway.Light.TurnOn(brightnessPct: 80));
+        hallway.Motion.State.WhenOff(hallway.Light.TurnOff(), @for: TimeSpan.FromMinutes(2));
+    }
+}
+```
+
+Triggers: `WhenOn`, `WhenOff`, `WhenOver`, `WhenUnder`, `When(condition, ...)`, `WhenChanged`, and `When` on events
+(`emby.PlaybackStarted.When(...)`). Each takes a command or an async action, an optional `@for`, and a run mode
+(`Restart` by default, `Ignore`, `Parallel`). The first values after startup never trigger, and neither does a value
+coming back unchanged after a dropped connection. `await light.TurnOn()` works inside actions; failed commands are
+retried twice, then logged.
 
 Stop the LXC instance first (`systemctl stop serenity`), or both will run automations.
 

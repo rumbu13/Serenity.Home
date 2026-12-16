@@ -49,7 +49,11 @@ internal sealed class HAServiceCommands(IReadOnlyDictionary<string, IReadOnlyDic
             // Services that target any entity (homeassistant.turn_on, ...) take the entity ids explicitly.
             commands.Add(service.Target is null
                 ? command
-                : command with { Parameters = [new NamedValue("EntityId", new ValueInfo.List(ValueInfo.Of<string>())), .. command.Parameters] });
+                : command with
+                {
+                    Parameters = [new NamedValue("EntityId", new ValueInfo.List(ValueInfo.Of<string>())), .. command.Parameters],
+                    Hints = new Dictionary<string, string>(command.Hints) { [FieldsHint] = string.Join(",", ["entity_id", .. command.Hints[FieldsHint].Split(',', StringSplitOptions.RemoveEmptyEntries)]) },
+                });
         }
 
         return commands;
@@ -58,9 +62,16 @@ internal sealed class HAServiceCommands(IReadOnlyDictionary<string, IReadOnlyDic
     private IEnumerable<(string Domain, string Name, HAService Service)> All() =>
         services.SelectMany(d => d.Value.Select(s => (d.Key, s.Key, s.Value)));
 
+    /// <summary>The hint with the HA service name, e.g. <c>light.turn_on</c>.</summary>
+    public const string ServiceHint = "service";
+
+    /// <summary>The hint with the HA field names of the parameters, in parameter order, comma-separated.</summary>
+    public const string FieldsHint = "fields";
+
     private static CommandInfo Command(string commandName, string serviceDomain, string service, HAService definition, long? features)
     {
         List<NamedValue> parameters = [];
+        List<string> fields = [];
         foreach ((string fieldName, HAField field) in Flatten(definition.Fields))
         {
             if (field.Selector is not { } selector || !Applies(field.Filter, features))
@@ -70,11 +81,12 @@ internal sealed class HAServiceCommands(IReadOnlyDictionary<string, IReadOnlyDic
 
             ValueInfo type = HASelectors.ToValueInfo(selector, $"{serviceDomain}_{service}_{fieldName}");
             parameters.Add(new NamedValue(HAStateTypes.Pascal(fieldName), field.Required ? type : new ValueInfo.Nullable(type)));
+            fields.Add(fieldName);
         }
 
         return new CommandInfo(commandName, parameters)
         {
-            Hints = new Dictionary<string, string> { ["service"] = $"{serviceDomain}.{service}" },
+            Hints = new Dictionary<string, string> { [ServiceHint] = $"{serviceDomain}.{service}", [FieldsHint] = string.Join(",", fields) },
         };
     }
 

@@ -1,14 +1,22 @@
 namespace Serenity.Things;
 
 /// <summary>Something that happens on a Thing without lasting state, without a payload.</summary>
-/// <param name="name">The event name.</param>
-public sealed class ThingEvent(string name)
+public sealed class ThingEvent : IEventTarget
 {
-    /// <summary>The event name.</summary>
-    public string Name { get; } = name;
+    internal ThingEvent(Thing thing, string name)
+    {
+        Thing = thing;
+        Name = name;
+    }
+
+    /// <summary>The Thing this event belongs to.</summary>
+    public Thing Thing { get; }
+
+    /// <summary>The event name, as the source calls it.</summary>
+    public string Name { get; }
 
     /// <summary>Raised when the event happens.</summary>
     public event Action? Raised;
 
-    internal void Raise() => Raised?.Invoke();
+    void IEventTarget.Notify(object? payload) => Raised?.Invoke();
 }
