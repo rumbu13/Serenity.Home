@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 using Microsoft.Extensions.Options;
 using Serenity.Discovery;
@@ -20,34 +21,18 @@ public sealed class BnrProvider(IHttpClientFactory httpClientFactory, IOptions<B
     public async Task<IReadOnlyList<ThingInfo>> DiscoverAsync(CancellationToken cancellationToken)
     {
         BnrOptions settings = options.Value;
-        HttpClient http = httpClientFactory.CreateClient(HttpClientName);
-        using HttpResponseMessage response = await http.GetAsync(settings.FeedUri, cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        if (response.Content.Headers.ContentType?.MediaType is { } mediaType && !mediaType.Contains("xml", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException($"BNR returned {mediaType} instead of XML from {settings.FeedUri}; the feed may have moved (set Serenity:Providers:Bnr:FeedUri).");
-        }
-
-        await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        XDocument feed = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
+        XDocument feed = await LoadAsync(httpClientFactory, settings, cancellationToken).ConfigureAwait(false);
 
         HashSet<string> wanted = new(settings.Currencies, StringComparer.OrdinalIgnoreCase);
         List<PropertyInfo> properties = [new("Date", ValueInfo.Of<DateOnly>())];
 
-        // The latest Cube holds today's rates; the currency set is the same every day. Elements are matched by local
-        // name, since the namespace changed from http:// to https://www.bnr.ro/xsd with the move.
-        XElement? cube = feed.Descendants().LastOrDefault(e => e.Name.LocalName == "Cube");
-        foreach (XElement rate in cube?.Elements().Where(e => e.Name.LocalName == "Rate") ?? [])
+        foreach (Rate rate in Rates(feed).Rates.Where(r => wanted.Count == 0 || wanted.Contains(r.Currency)))
         {
-            string? currency = (string?)rate.Attribute("currency");
-            if (currency is null || (wanted.Count > 0 && !wanted.Contains(currency)))
+            properties.Add(new PropertyInfo(rate.Currency, ValueInfo.Of<decimal>() with { Unit = "RON" })
             {
-                continue;
-            }
-
-            properties.Add(new PropertyInfo(currency.ToUpperInvariant(), ValueInfo.Of<decimal>() with { Unit = "RON" })
-            {
-                Hints = (string?)rate.Attribute("multiplier") is { } multiplier ? new Dictionary<string, string> { ["multiplier"] = multiplier } : new(),
+                Hints = rate.Multiplier != 1
+                    ? new Dictionary<string, string> { ["multiplier"] = rate.Multiplier.ToString(CultureInfo.InvariantCulture) }
+                    : new(),
             });
         }
 
@@ -64,4 +49,44 @@ public sealed class BnrProvider(IHttpClientFactory httpClientFactory, IOptions<B
             },
         ];
     }
+
+    /// <summary>Downloads the feed; fails clearly when BNR answers with something else than XML (the feed moved).</summary>
+    internal static async Task<XDocument> LoadAsync(IHttpClientFactory httpClientFactory, BnrOptions settings, CancellationToken cancellationToken)
+    {
+        HttpClient http = httpClientFactory.CreateClient(HttpClientName);
+        using HttpResponseMessage response = await http.GetAsync(settings.FeedUri, cancellationToken).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentType?.MediaType is { } mediaType && !mediaType.Contains("xml", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"BNR returned {mediaType} instead of XML from {settings.FeedUri}; the feed may have moved (set Serenity:Providers:Bnr:FeedUri).");
+        }
+
+        await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        return await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The latest day's rates. Elements are matched by local name, since the namespace changed from http:// to
+    /// https://www.bnr.ro/xsd with the move to curs.bnr.ro.
+    /// </summary>
+    internal static (DateOnly? Date, List<Rate> Rates) Rates(XDocument feed)
+    {
+        XElement? cube = feed.Descendants().LastOrDefault(e => e.Name.LocalName == "Cube");
+        DateOnly? date = DateOnly.TryParse((string?)cube?.Attribute("date"), CultureInfo.InvariantCulture, out DateOnly d) ? d : null;
+        List<Rate> rates = [];
+        foreach (XElement rate in cube?.Elements().Where(e => e.Name.LocalName == "Rate") ?? [])
+        {
+            if ((string?)rate.Attribute("currency") is { } currency
+                && decimal.TryParse(rate.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal value))
+            {
+                int multiplier = int.TryParse((string?)rate.Attribute("multiplier"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int m) && m > 0 ? m : 1;
+                rates.Add(new Rate(currency.ToUpperInvariant(), value, multiplier));
+            }
+        }
+
+        return (date, rates);
+    }
+
+    /// <summary>One currency's rate as published: <paramref name="Value"/> lei for <paramref name="Multiplier"/> units.</summary>
+    internal readonly record struct Rate(string Currency, decimal Value, int Multiplier);
 }

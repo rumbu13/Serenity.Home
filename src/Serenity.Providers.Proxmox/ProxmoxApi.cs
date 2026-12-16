@@ -27,6 +27,18 @@ internal sealed class ProxmoxApi
 
     public ProxmoxServerOptions Server { get; }
 
+    /// <summary>POSTs form fields (Proxmox actions answer with a task id; the action runs in the background).</summary>
+    public async Task PostAsync(string path, IReadOnlyDictionary<string, string>? form, CancellationToken cancellationToken)
+    {
+        using FormUrlEncodedContent content = new(form ?? new Dictionary<string, string>());
+        using HttpResponseMessage response = await _http.PostAsync(path, content, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw new HttpRequestException($"Proxmox {Server.BaseUri} returned {(int)response.StatusCode} for {path}: {body}", null, response.StatusCode);
+        }
+    }
+
     /// <summary>GETs a path relative to <c>/api2/json/</c> and returns its <c>data</c>.</summary>
     public async Task<JsonElement> GetAsync(string path, CancellationToken cancellationToken)
     {

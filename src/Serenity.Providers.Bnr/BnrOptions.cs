@@ -11,4 +11,7 @@ public sealed class BnrOptions
 
     /// <summary>The currencies to expose (<c>EUR</c>, <c>USD</c>...). Empty means every currency in the feed.</summary>
     public IList<string> Currencies { get; } = [];
+
+    /// <summary>How often the runtime reads the feed (BNR publishes once per banking day, shortly after 13:00).</summary>
+    public TimeSpan PollInterval { get; set; } = TimeSpan.FromHours(1);
 }

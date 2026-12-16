@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Serenity.Discovery;
+using Serenity.Runtime;
 
 namespace Serenity.Providers.Proxmox;
 
@@ -10,6 +12,24 @@ public static class ProxmoxServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configure">Configures the servers, e.g. by binding <c>Serenity:Providers:Proxmox</c>.</param>
     public static IServiceCollection AddProxmoxProvider(this IServiceCollection services, Action<ProxmoxOptions> configure)
+    {
+        AddShared(services, configure);
+        services.AddSingleton<IProvider, ProxmoxProvider>();
+        return services;
+    }
+
+    /// <summary>Registers <see cref="ProxmoxConnector"/> as an <see cref="IConnector"/>, with its HTTP clients.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configure">Configures the servers, e.g. by binding <c>Serenity:Providers:Proxmox</c>.</param>
+    public static IServiceCollection AddProxmoxConnector(this IServiceCollection services, Action<ProxmoxOptions> configure)
+    {
+        AddShared(services, configure);
+        services.TryAddSingleton<ProxmoxProvider>();
+        services.AddSingleton<IConnector, ProxmoxConnector>();
+        return services;
+    }
+
+    private static void AddShared(IServiceCollection services, Action<ProxmoxOptions> configure)
     {
         services.AddOptions<ProxmoxOptions>().Configure(configure);
         services.AddHttpClient(ProxmoxHttp.Validating);
@@ -22,7 +42,5 @@ public static class ProxmoxServiceCollectionExtensions
 #pragma warning restore CA5359
         });
 
-        services.AddSingleton<IProvider, ProxmoxProvider>();
-        return services;
     }
 }

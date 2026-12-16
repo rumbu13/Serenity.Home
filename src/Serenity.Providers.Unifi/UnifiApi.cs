@@ -49,6 +49,18 @@ internal sealed class UnifiApi
             : [];
     }
 
+    /// <summary>POSTs JSON to the integration API (a path relative to it) or, with <paramref name="classic"/>, to the classic API.</summary>
+    public async Task PostAsync(string path, object body, bool classic, CancellationToken cancellationToken)
+    {
+        Uri uri = classic ? new Uri(_classic, path) : new Uri(_http.BaseAddress!, path);
+        using HttpResponseMessage response = await _http.PostAsJsonAsync(uri, body, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            string text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw new HttpRequestException($"UniFi returned {(int)response.StatusCode} for {path}: {text}", null, response.StatusCode);
+        }
+    }
+
     /// <summary>GETs every page of a list (<c>offset</c>/<c>limit</c>, items in <c>data</c>).</summary>
     public async Task<List<JsonElement>> GetAllAsync(string path, CancellationToken cancellationToken)
     {

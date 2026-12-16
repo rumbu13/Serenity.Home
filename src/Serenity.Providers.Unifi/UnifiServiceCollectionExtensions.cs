@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Serenity.Discovery;
+using Serenity.Runtime;
 
 namespace Serenity.Providers.Unifi;
 
@@ -10,6 +12,24 @@ public static class UnifiServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configure">Configures the console, e.g. by binding <c>Serenity:Providers:Unifi</c>.</param>
     public static IServiceCollection AddUnifiProvider(this IServiceCollection services, Action<UnifiOptions> configure)
+    {
+        AddShared(services, configure);
+        services.AddSingleton<IProvider, UnifiProvider>();
+        return services;
+    }
+
+    /// <summary>Registers <see cref="UnifiConnector"/> as an <see cref="IConnector"/>, with its HTTP clients.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configure">Configures the console, e.g. by binding <c>Serenity:Providers:Unifi</c>.</param>
+    public static IServiceCollection AddUnifiConnector(this IServiceCollection services, Action<UnifiOptions> configure)
+    {
+        AddShared(services, configure);
+        services.TryAddSingleton<UnifiProvider>();
+        services.AddSingleton<IConnector, UnifiConnector>();
+        return services;
+    }
+
+    private static void AddShared(IServiceCollection services, Action<UnifiOptions> configure)
     {
         services.AddOptions<UnifiOptions>().Configure(configure);
         services.AddHttpClient(UnifiHttp.Validating);
@@ -22,7 +42,5 @@ public static class UnifiServiceCollectionExtensions
 #pragma warning restore CA5359
         });
 
-        services.AddSingleton<IProvider, UnifiProvider>();
-        return services;
     }
 }

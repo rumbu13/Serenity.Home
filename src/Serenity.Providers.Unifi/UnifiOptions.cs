@@ -11,4 +11,7 @@ public sealed class UnifiOptions
 
     /// <summary>Accept the console's certificate without validation (consoles ship a self-signed one).</summary>
     public bool IgnoreCertificateErrors { get; set; }
+
+    /// <summary>How often the runtime reads the console.</summary>
+    public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(30);
 }

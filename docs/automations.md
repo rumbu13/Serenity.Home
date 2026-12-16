@@ -4,8 +4,9 @@ An automation is a class in `src/Serenity.Automations` that implements `IAutomat
 finds: there is nothing to register. `Start()` runs once and sets up triggers; the triggers then run for as long as
 the Host does.
 
-> Only Home Assistant is live so far. Proxmox, UniFi, Emby and BNR Things exist in the model, but their values stay
-> `Unknown` and their commands fail until their connectors are written.
+> All five sources are live: Home Assistant follows changes as they happen; Proxmox and UniFi are read every 30 s,
+> Emby every 5 s (playback events arrive within that delay), BNR every hour. Change the delays with
+> `Serenity:Providers:<Name>:PollInterval`.
 
 ## Skeleton
 
@@ -198,6 +199,32 @@ The last argument of every trigger: what happens when it fires again while the p
 doorbell.Fired.When((type, ct) => RingAsync(ct), RunMode.Ignore);
 ```
 
+## Other sources
+
+```csharp
+// Proxmox
+model.Lxcs.Immich.Status.When(s => s == GuestStatus.Stopped, NotifyAsync);
+await model.Lxcs.Immich.SnapshotAsync("before-upgrade", cancellationToken: ct);
+await model.Lxcs.Immich.ShutdownAsync(TimeSpan.FromMinutes(2), ct);
+
+// UniFi
+model.Clients.RazvanLaptop.Connected.WhenOn(DeskLampOnAsync);
+await model.Devices.USWPro24PoE.PowerCyclePortAsync(5, ct);       // reboot the PoE camera on port 5
+
+// Emby
+model.Players.LivingRoomTV.PlaybackStarted.When((item, ct) =>
+    item.Type == "Movie" ? model.Lights.LivingRoom.TurnOnAsync(brightnessPct: 10, cancellationToken: ct) : Task.CompletedTask);
+model.Players.LivingRoomTV.Paused.When(model.Lights.LivingRoom.TurnOn(brightnessPct: 40));
+
+// BNR
+schedule.Daily(new(13, 30), async ct =>
+{
+    if (model.Rates.BNR.EUR.Value > 5.10m) await NotifyAsync(ct);
+}, days: [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday]);
+```
+
+A guest on an offline Proxmox node, or a source that can't be read, is `Unavailable`; it comes back by itself.
+
 ## Notifications
 
 HA notify services are commands on the HA instance Thing:
@@ -246,5 +273,5 @@ logger.LogInformation("Hallway: motion {State}, light {Light}", motion.State.Val
 
 ## Not there yet
 
-- Connectors for Proxmox, UniFi, Emby and BNR.
+- Emby's `ItemAdded` is raised on the server only (`model.Embies.Emby.ItemAdded`), not per library.
 - ntfy notifications on command failures (they are logged).

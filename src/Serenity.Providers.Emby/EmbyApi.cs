@@ -20,6 +20,19 @@ internal sealed class EmbyApi
         _http.DefaultRequestHeaders.Add("X-Emby-Token", options.ApiKey);
     }
 
+    /// <summary>POSTs to the API; <paramref name="body"/> as JSON when given.</summary>
+    public async Task PostAsync(string path, object? body, CancellationToken cancellationToken)
+    {
+        using HttpResponseMessage response = body is null
+            ? await _http.PostAsync(path, null, cancellationToken).ConfigureAwait(false)
+            : await _http.PostAsJsonAsync(path, body, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            string text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw new HttpRequestException($"Emby returned {(int)response.StatusCode} for {path}: {text}", null, response.StatusCode);
+        }
+    }
+
     /// <summary>GETs a JSON value.</summary>
     public async Task<JsonElement> GetAsync(string path, CancellationToken cancellationToken)
     {

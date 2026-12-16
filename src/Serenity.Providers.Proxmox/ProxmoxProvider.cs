@@ -44,10 +44,7 @@ public sealed partial class ProxmoxProvider(
         JsonElement status = await api.GetAsync("cluster/status", cancellationToken).ConfigureAwait(false);
         JsonElement resources = await api.GetAsync("cluster/resources", cancellationToken).ConfigureAwait(false);
 
-        string? cluster = status.EnumerateArray().FirstOrDefault(e => Text(e, "type") == "cluster") is { ValueKind: JsonValueKind.Object } c ? Text(c, "name") : null;
-        string scope = cluster
-            ?? (status.EnumerateArray().FirstOrDefault(e => Text(e, "type") == "node" && Number(e, "local") == 1) is { ValueKind: JsonValueKind.Object } local ? Text(local, "name") : null)
-            ?? api.Server.BaseUri!.Host;
+        (string scope, string? cluster) = Scope(status, api.Server);
 
         List<ThingInfo> things = [];
         if (cluster is not null)
@@ -112,7 +109,7 @@ public sealed partial class ProxmoxProvider(
     {
         string node = Text(storage, "node") ?? "node";
         string name = Text(storage, "storage") ?? "storage";
-        return new ThingInfo($"pve:{scope}/storage/{node}/{name}", name, "storage")
+        return new ThingInfo(StorageId(scope, node, name), name, "storage")
         {
             Relations = [new RelationInfo("node", NodeId(scope, node))],
             Properties =
@@ -146,7 +143,7 @@ public sealed partial class ProxmoxProvider(
         hints["vmid"] = vmid.ToString(System.Globalization.CultureInfo.InvariantCulture);
         hints["node"] = node;
 
-        return new ThingInfo($"pve:{scope}/{type}/{vmid}", Text(guest, "name") ?? $"{type} {vmid}", type)
+        return new ThingInfo(GuestId(scope, type, vmid), Text(guest, "name") ?? $"{type} {vmid}", type)
         {
             Relations = relations,
             Properties =
@@ -210,9 +207,23 @@ public sealed partial class ProxmoxProvider(
         return hints;
     }
 
-    private static string ClusterId(string scope) => $"pve:{scope}";
+    /// <summary>The id scope of a server: its cluster's name, else its own node name; and the cluster name, if any.</summary>
+    internal static (string Scope, string? Cluster) Scope(JsonElement status, ProxmoxServerOptions server)
+    {
+        string? cluster = status.EnumerateArray().FirstOrDefault(e => Text(e, "type") == "cluster") is { ValueKind: JsonValueKind.Object } c ? Text(c, "name") : null;
+        string scope = cluster
+            ?? (status.EnumerateArray().FirstOrDefault(e => Text(e, "type") == "node" && Number(e, "local") == 1) is { ValueKind: JsonValueKind.Object } local ? Text(local, "name") : null)
+            ?? server.BaseUri!.Host;
+        return (scope, cluster);
+    }
 
-    private static string NodeId(string scope, string node) => $"pve:{scope}/node/{node}";
+    internal static string ClusterId(string scope) => $"pve:{scope}";
+
+    internal static string NodeId(string scope, string node) => $"pve:{scope}/node/{node}";
+
+    internal static string GuestId(string scope, string type, long vmid) => $"pve:{scope}/{type}/{vmid}";
+
+    internal static string StorageId(string scope, string node, string name) => $"pve:{scope}/storage/{node}/{name}";
 
     private static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out JsonElement value) ? value.ValueKind == JsonValueKind.String ? value.GetString() : value.ToString() : null;

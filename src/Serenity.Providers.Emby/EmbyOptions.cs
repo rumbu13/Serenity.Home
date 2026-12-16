@@ -14,4 +14,7 @@ public sealed class EmbyOptions
 
     /// <summary>Players are devices used within this many days, so old browsers and phones drop out of the model.</summary>
     public int PlayerActiveDays { get; set; } = 30;
+
+    /// <summary>How often the runtime reads sessions (playback events are seen within this delay).</summary>
+    public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
 }
