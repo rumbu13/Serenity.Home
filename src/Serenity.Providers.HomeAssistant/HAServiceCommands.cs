@@ -61,10 +61,9 @@ internal sealed class HAServiceCommands(IReadOnlyDictionary<string, IReadOnlyDic
     private static CommandInfo Command(string commandName, string serviceDomain, string service, HAService definition, long? features)
     {
         List<NamedValue> parameters = [];
-        foreach ((string fieldName, HAField field) in definition.Fields ?? new Dictionary<string, HAField>())
+        foreach ((string fieldName, HAField field) in Flatten(definition.Fields))
         {
-            // Fields inside collapsible sections arrive without a selector (the client does not read nested
-            // "fields" yet), and fields filtered out by supported features don't apply to this entity.
+            // Fields filtered out by supported features don't apply to this entity.
             if (field.Selector is not { ValueKind: JsonValueKind.Object } selector || !FieldApplies(field, features))
             {
                 continue;
@@ -79,6 +78,10 @@ internal sealed class HAServiceCommands(IReadOnlyDictionary<string, IReadOnlyDic
             Hints = new Dictionary<string, string> { ["service"] = $"{serviceDomain}.{service}" },
         };
     }
+
+    // Sections (e.g. "advanced_fields") only group fields in the UI; their fields are parameters like any other.
+    private static IEnumerable<KeyValuePair<string, HAField>> Flatten(IReadOnlyDictionary<string, HAField>? fields) =>
+        fields?.SelectMany(f => f.Value.IsSection ? Flatten(f.Value.Fields) : [f]) ?? [];
 
     private static bool FieldApplies(HAField field, long? features)
     {
