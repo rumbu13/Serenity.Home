@@ -207,6 +207,11 @@ internal static partial class HtmlReport
         {
             html.Append($"<span class=\"pill dim\">{H(node.Info.Hints[GenerationRules.SecondaryHint])}</span>");
         }
+
+        if (node.IsHidden)
+        {
+            html.Append("<span class=\"pill dim\">hidden</span>");
+        }
     }
 
     // Which Things carry each label, e.g. every device that takes a CR2032 battery.

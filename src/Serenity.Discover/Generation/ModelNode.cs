@@ -41,6 +41,9 @@ internal sealed class ModelNode(ThingInfo info, string provider)
     /// <summary>Whether the source marks this Thing as secondary (diagnostic or config).</summary>
     public bool IsSecondary => Info.Hints.ContainsKey(GenerationRules.SecondaryHint);
 
+    /// <summary>Hidden in its source; never chosen as a device's main entity.</summary>
+    public bool IsHidden => Info.Hints.ContainsKey(GenerationRules.HiddenHint);
+
     /// <summary>The name used for the identifier and for prefix stripping.</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(Info.Name) ? IdName(Info.Id) : Info.Name;
 

@@ -38,6 +38,9 @@ internal static class GenerationRules
     /// <summary>A hint that marks a secondary Thing (diagnostic/config); secondary children are never absorbed.</summary>
     public const string SecondaryHint = "entity_category";
 
+    /// <summary>The hint marking a Thing hidden in its source (HA hides a switch wrapped by "Switch as X").</summary>
+    public const string HiddenHint = "hidden";
+
     /// <summary>
     /// Root class per kind for Things without a containment parent. A kind is looked up as is, then by its first segment
     /// (<c>sensor.temperature</c> → <c>sensor</c>). Kinds not listed go to a root named after their provider.
