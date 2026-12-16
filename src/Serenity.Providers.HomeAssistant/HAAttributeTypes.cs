@@ -108,11 +108,24 @@ internal static class HAAttributeTypes
 
         return types
             .OrderBy(t => t.Key, StringComparer.Ordinal)
-            .Select(t => new PropertyInfo(HAStateTypes.Pascal(t.Key), new ValueInfo.Nullable(t.Value))
+            .Select(t => new PropertyInfo(PropertyName(domain, t.Key), new ValueInfo.Nullable(t.Value))
             {
                 Hints = new Dictionary<string, string> { ["attribute"] = t.Key },
             });
     }
+
+    // Attributes whose HA name hides what they mean: on a climate entity "temperature" is the setpoint, not the
+    // measured value (that's "current_temperature"), and it would clash with the device's temperature sensor.
+    private static readonly Dictionary<(string Domain, string Attribute), string> s_renamed = new()
+    {
+        [("climate", "temperature")] = "TargetTemperature",
+        [("climate", "humidity")] = "TargetHumidity",
+        [("humidifier", "humidity")] = "TargetHumidity",
+        [("water_heater", "temperature")] = "TargetTemperature",
+    };
+
+    private static string PropertyName(string domain, string attribute) =>
+        s_renamed.TryGetValue((domain, attribute), out string? name) ? name : HAStateTypes.Pascal(attribute);
 
     /// <summary>Type from a JSON value, for attributes not in the known map. Null when nothing can be inferred.</summary>
     private static ValueInfo? Infer(JsonElement value) => value.ValueKind switch
