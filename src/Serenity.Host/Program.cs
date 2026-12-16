@@ -1,6 +1,8 @@
 using System.Reflection;
 using Serenity.Automation;
 using Serenity.Automations;
+using Serenity.Host.Components;
+using Serenity.Host.Ui;
 using Serenity.Model;
 using Serenity.Mqtt;
 using Serenity.Providers.Bnr;
@@ -11,7 +13,14 @@ using Serenity.Providers.Unifi;
 using Serenity.Runtime;
 
 // appsettings.json next to the binary, wherever the Host is started from (systemd, a shell elsewhere).
-HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = args, ContentRootPath = AppContext.BaseDirectory });
+WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
+builder.WebHost.UseUrls(builder.Configuration["Serenity:Ui:Urls"] ?? "http://0.0.0.0:5080");
+
+LogBuffer logBuffer = new();
+builder.Logging.AddProvider(logBuffer);
+builder.Services.AddSingleton(logBuffer);
+builder.Services.AddSingleton<ModelBrowser>();
+builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
 // Secrets live in user-secrets on the laptop (any environment) and in the env file on the LXC.
 builder.Configuration.AddUserSecrets(Assembly.GetExecutingAssembly(), optional: true);
@@ -53,5 +62,9 @@ if (bnr.GetValue<bool>("Enabled"))
     builder.Services.AddBnrConnector(o => bnr.Bind(o));
 }
 
-using IHost host = builder.Build();
-await host.RunAsync();
+WebApplication app = builder.Build();
+UiAuthentication.Map(app, builder.Configuration["Serenity:Ui:Password"]);
+app.UseAntiforgery();
+app.MapStaticAssets();
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+await app.RunAsync();

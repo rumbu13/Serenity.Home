@@ -1,0 +1,31 @@
+@inherits LayoutComponentBase
+@inject SerenityRuntime Runtime
+@implements IDisposable
+
+<div class="app">
+    <aside class="side">
+        <div class="brand">Serenity <small>house model</small></div>
+        <nav class="nav">
+            <NavLink href="" Match="NavLinkMatch.All">Things</NavLink>
+            <NavLink href="automations">Automations</NavLink>
+            <NavLink href="log">Log</NavLink>
+        </nav>
+        <div class="sources">
+            <div style="margin-bottom:6px;text-transform:uppercase;letter-spacing:.4px">Sources</div>
+            @foreach ((string provider, bool ready) in Runtime.Connectors)
+            {
+                <div><span class="dot @(ready ? "ok" : "warn")"></span>@provider</div>
+            }
+        </div>
+    </aside>
+    <main>@Body</main>
+</div>
+
+@code {
+    private Timer? _timer;
+
+    protected override void OnInitialized() =>
+        _timer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+
+    public void Dispose() => _timer?.Dispose();
+}

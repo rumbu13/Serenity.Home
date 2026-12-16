@@ -8,6 +8,7 @@ internal sealed partial class AutomationRun(string name, RunMode mode, SerenityR
 {
     private readonly Lock _lock = new();
     private readonly ILogger _logger = runtime.LoggerFactory.CreateLogger("Serenity.Automation");
+    private readonly TriggerInfo _trigger = runtime.Monitor.AddTrigger(name, mode);
     private CancellationTokenSource? _current;
     private int _running;
 
@@ -21,6 +22,7 @@ internal sealed partial class AutomationRun(string name, RunMode mode, SerenityR
             if (mode == RunMode.Ignore && _running > 0)
             {
                 LogSkipped(_logger, name);
+                runtime.Monitor.Record(_trigger, new AutomationRunRecord(_trigger.Automation, name, runtime.TimeProvider.GetUtcNow(), null, RunOutcome.Skipped, null));
                 return;
             }
 
@@ -52,6 +54,10 @@ internal sealed partial class AutomationRun(string name, RunMode mode, SerenityR
 
     private async Task RunAsync(Func<CancellationToken, Task> action, CancellationTokenSource cts)
     {
+        DateTimeOffset started = runtime.TimeProvider.GetUtcNow();
+        runtime.Monitor.Record(_trigger, new AutomationRunRecord(_trigger.Automation, name, started, null, RunOutcome.Running, null));
+        RunOutcome outcome = RunOutcome.Succeeded;
+        string? error = null;
         try
         {
             LogRunning(_logger, name);
@@ -59,10 +65,12 @@ internal sealed partial class AutomationRun(string name, RunMode mode, SerenityR
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
+            outcome = RunOutcome.Cancelled;
             LogCancelled(_logger, name);
         }
         catch (Exception ex)
         {
+            (outcome, error) = (RunOutcome.Failed, ex.Message);
             LogFailed(_logger, name, ex);
         }
         finally
@@ -77,6 +85,7 @@ internal sealed partial class AutomationRun(string name, RunMode mode, SerenityR
             }
 
             cts.Dispose();
+            runtime.Monitor.Record(_trigger, new AutomationRunRecord(_trigger.Automation, name, started, runtime.TimeProvider.GetUtcNow() - started, outcome, error));
         }
     }
 

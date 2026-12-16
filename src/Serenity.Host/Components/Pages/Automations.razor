@@ -1,0 +1,93 @@
+@page "/automations"
+@inherits LiveComponent
+@inject SerenityRuntime Runtime
+
+<h1>Automations</h1>
+<div class="sub">What runs, how often, and what failed. Updates live.</div>
+
+@{
+    AutomationMonitor monitor = Runtime.Monitor;
+    IReadOnlyList<TriggerInfo> triggers = monitor.Triggers;
+}
+<div class="stats">
+    <div class="stat"><b>@monitor.Automations.Count</b><span>automations</span></div>
+    <div class="stat"><b>@triggers.Count</b><span>triggers</span></div>
+    <div class="stat"><b>@triggers.Sum(t => t.Runs)</b><span>runs</span></div>
+    <div class="stat"><b style="color:@(triggers.Sum(t => t.Failures) > 0 ? "var(--bad)" : "inherit")">@triggers.Sum(t => t.Failures)</b><span>failures</span></div>
+    <div class="stat"><b>@triggers.Sum(t => t.Running)</b><span>running now</span></div>
+</div>
+
+@foreach (AutomationInfo automation in monitor.Automations)
+{
+    List<TriggerInfo> own = triggers.Where(t => t.Automation == automation.Name).ToList();
+    <div class="panel">
+        <h2 style="display:flex;align-items:center;gap:8px">
+            <span class="dot @(automation.Started ? "ok" : "bad")"></span>@automation.Name
+            <span class="muted small" style="font-weight:400">@own.Count triggers</span>
+        </h2>
+        @if (automation.Error is { } error)
+        {
+            <div class="result bad">Start failed: @error</div>
+        }
+        @if (own.Count > 0)
+        {
+            <table>
+                <thead><tr><th>Trigger</th><th>Mode</th><th>Runs</th><th>Failures</th><th>Last run</th><th>Took</th><th>Outcome</th></tr></thead>
+                <tbody>
+                    @foreach (TriggerInfo trigger in own)
+                    {
+                        <tr>
+                            <td>@trigger.Name</td>
+                            <td><span class="badge">@trigger.Mode</span></td>
+                            <td>@trigger.Runs@(trigger.Running > 0 ? $" ({trigger.Running} running)" : "")</td>
+                            <td style="color:@(trigger.Failures > 0 ? "var(--bad)" : "inherit")">@trigger.Failures</td>
+                            <td class="muted small">@ValueFormat.When(trigger.Last?.Started)</td>
+                            <td class="muted small">@(trigger.Last?.Duration is { } d ? ValueFormat.Duration(d) : "—")</td>
+                            <td><Outcome Run="trigger.Last" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+
+<div class="panel">
+    <h2>Recent runs</h2>
+    @if (monitor.Recent.Count == 0)
+    {
+        <div class="muted">No runs yet.</div>
+    }
+    else
+    {
+        <table>
+            <thead><tr><th>When</th><th>Automation</th><th>Trigger</th><th>Took</th><th>Outcome</th></tr></thead>
+            <tbody>
+                @foreach (AutomationRunRecord run in monitor.Recent.Take(50))
+                {
+                    <tr>
+                        <td class="muted small">@run.Started.ToLocalTime().ToString("HH:mm:ss")</td>
+                        <td>@run.Automation</td>
+                        <td>@run.Trigger</td>
+                        <td class="muted small">@(run.Duration is { } d ? ValueFormat.Duration(d) : "—")</td>
+                        <td><Outcome Run="run" /></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Runtime.Monitor.Changed += MarkDirty;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        Runtime.Monitor.Changed -= MarkDirty;
+        base.Dispose(disposing);
+    }
+}

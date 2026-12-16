@@ -1,0 +1,42 @@
+@if (Node.Children.Count == 0 && Node.Thing is { } leaf)
+{
+    <div class="row @(Changed.Contains(leaf.Id) ? "flash" : "")">
+        <a class="name" href="@($"thing/{Uri.EscapeDataString(leaf.Id)}")">@Node.Name</a>
+        <span class="badge">@leaf.Kind</span>
+        <span class="main"><MainValue Thing="leaf" /></span>
+    </div>
+}
+else
+{
+    <details open="@Open">
+        <summary>
+            @if (Node.Thing is { } thing)
+            {
+                <a href="@($"thing/{Uri.EscapeDataString(thing.Id)}")" @onclick:stopPropagation="true">@Node.Name</a>
+                <span class="badge">@thing.Kind</span>
+                <span class="main" style="margin-left:auto"><MainValue Thing="thing" /></span>
+            }
+            else
+            {
+                <b>@Node.Name</b>
+                <span class="muted small">@Count(Node) Things</span>
+            }
+        </summary>
+        <div class="tree">
+            @foreach (TreeNode child in Node.Children)
+            {
+                <TreeView Node="child" Changed="Changed" />
+            }
+        </div>
+    </details>
+}
+
+@code {
+    [Parameter, EditorRequired] public TreeNode Node { get; set; } = null!;
+
+    [Parameter] public bool Open { get; set; }
+
+    [Parameter] public HashSet<string> Changed { get; set; } = [];
+
+    private static int Count(TreeNode node) => node.Children.Sum(c => (c.Thing is null ? 0 : 1) + Count(c));
+}

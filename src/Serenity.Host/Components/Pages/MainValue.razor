@@ -1,0 +1,13 @@
+@if (ModelBrowser.MainProperty(Thing) is { } main)
+{
+    (object? value, ValueStatus status, DateTimeOffset? _) = ModelBrowser.Read(Thing, main);
+    @if (main.Name is not ("State" or "Status"))
+    {
+        <span class="muted small label">@main.Name</span>
+    }
+    <span class="value s-@status">@(status == ValueStatus.Available ? ValueFormat.Format(value) : status.ToString().ToLowerInvariant())</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public Thing Thing { get; set; } = null!;
+}

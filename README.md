@@ -72,6 +72,21 @@ dotnet run --project src/Serenity.Discover   # after HA changes; commit src/Sere
 dotnet run --project src/Serenity.Host
 ```
 
+## Interface
+
+The Host serves a web interface at `http://<host>:5080` (change with `Serenity:Ui:Urls`):
+
+- **Things**: the house tree and every source, live values, search and filters; each Thing's properties (lists as
+  tables), recent activity, and its commands with their parameters (Run, then Confirm).
+- **Automations**: each automation and its triggers, run counts, failures with their message, recent runs.
+- **Log**: the last 1000 entries, live, with level and text filters.
+
+It is open to the LAN unless you set a password (recommended, since it can run commands):
+
+```sh
+dotnet user-secrets --project src/Serenity.Host set "Serenity:Ui:Password" "<password>"
+```
+
 ## Write an automation
 
 Add a class to `src/Serenity.Automations`; every `IAutomation` there starts with the Host.

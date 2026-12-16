@@ -25,6 +25,7 @@ public sealed partial class SerenityRuntime : BackgroundService
     private readonly IReadOnlyList<IAutomation> _automations;
     private readonly INotifier _notifier;
     private readonly ILogger<SerenityRuntime> _logger;
+    private List<(string Provider, ConnectorSink Sink)> _sinks = [];
 
     /// <summary>Creates the runtime.</summary>
     /// <param name="registry">Every Thing.</param>
@@ -34,6 +35,7 @@ public sealed partial class SerenityRuntime : BackgroundService
     /// <param name="notifier">Where command failures are reported.</param>
     /// <param name="timeProvider">The clock.</param>
     /// <param name="loggerFactory">Logging for the runtime and automations.</param>
+    /// <param name="monitor">Records triggers and runs.</param>
     public SerenityRuntime(
         ThingRegistry registry,
         ModelHandle model,
@@ -41,7 +43,8 @@ public sealed partial class SerenityRuntime : BackgroundService
         IEnumerable<IAutomation> automations,
         INotifier notifier,
         TimeProvider timeProvider,
-        ILoggerFactory loggerFactory)
+        ILoggerFactory loggerFactory,
+        AutomationMonitor monitor)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(loggerFactory);
@@ -53,11 +56,21 @@ public sealed partial class SerenityRuntime : BackgroundService
         TimeProvider = timeProvider;
         LoggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<SerenityRuntime>();
+        Monitor = monitor;
         registry.Runtime = this;
     }
 
     /// <summary>The current value of every property.</summary>
     public StateStore State => _registry.State;
+
+    /// <summary>What automations do (triggers, runs).</summary>
+    public AutomationMonitor Monitor { get; }
+
+    /// <summary>The providers with a connector, and whether their first load is done.</summary>
+    public IReadOnlyList<(string Provider, bool Ready)> Connectors => [.. _sinks.Select(s => (s.Provider, s.Sink.ReadyTask.IsCompleted))];
+
+    /// <summary>Raised after each change or event was handed to its Thing (for the interface; keep handlers quick).</summary>
+    public event Action<RuntimeEvent>? Dispatched;
 
     internal TimeProvider TimeProvider { get; }
 
@@ -105,6 +118,7 @@ public sealed partial class SerenityRuntime : BackgroundService
         Stopping = stoppingToken;
         Task dispatcher = DispatchAsync(stoppingToken);
         List<(IConnector Connector, ConnectorSink Sink)> connectors = [.. _connectors.Select(c => (c, new ConnectorSink(this)))];
+        _sinks = [.. connectors.Select(c => (c.Connector.Provider, c.Sink))];
         List<Task> running = [.. connectors.Select(c => RunConnectorAsync(c.Connector, c.Sink, stoppingToken))];
 
         await WaitForInitialLoadAsync(connectors, stoppingToken).ConfigureAwait(false);
@@ -136,14 +150,22 @@ public sealed partial class SerenityRuntime : BackgroundService
     {
         foreach (IAutomation automation in _automations)
         {
+            string name = automation.GetType().Name;
+            AutomationMonitor.Current = name;
             try
             {
                 automation.Start();
-                LogAutomationStarted(_logger, automation.GetType().Name);
+                Monitor.AutomationStarted(name, null);
+                LogAutomationStarted(_logger, name);
             }
             catch (Exception ex)
             {
-                LogAutomationStartFailed(_logger, automation.GetType().Name, ex);
+                Monitor.AutomationStarted(name, ex);
+                LogAutomationStartFailed(_logger, name, ex);
+            }
+            finally
+            {
+                AutomationMonitor.Current = null;
             }
         }
     }
@@ -178,6 +200,7 @@ public sealed partial class SerenityRuntime : BackgroundService
                     try
                     {
                         thing.Dispatch(runtimeEvent);
+                        Dispatched?.Invoke(runtimeEvent);
                     }
                     catch (Exception ex)
                     {

@@ -1,0 +1,245 @@
+@page "/thing/{Id}"
+@inherits LiveComponent
+@inject ModelBrowser Browser
+@inject SerenityRuntime Runtime
+
+@if (_entry is not { } entry)
+{
+    <h1>Not found</h1>
+    <div class="sub">No Thing with id <span class="mono">@Id</span>. <a href="">Back to Things</a></div>
+}
+else
+{
+    Thing thing = entry.Thing;
+    <div class="small"><a href="">Things</a> <span class="muted">/ @entry.Path</span></div>
+    <h1>@thing.Name</h1>
+    <div class="sub">
+        <span class="badge">@thing.Kind</span>
+        <span class="badge">@entry.Provider</span>
+        <span class="mono muted">@thing.Id</span>
+        @foreach (string label in thing.Labels)
+        {
+            <span class="badge" style="background:#e7f5ff;color:#1864ab">@label</span>
+        }
+    </div>
+
+    <div class="grid2">
+        <div>
+            <div class="panel">
+                <h2>Properties</h2>
+                <table>
+                    <thead><tr><th>Name</th><th>Value</th><th>Type</th><th>Changed</th></tr></thead>
+                    <tbody>
+                        @foreach (PropertyView property in ModelBrowser.Properties(thing))
+                        {
+                            (object? value, ValueStatus status, DateTimeOffset? changed) = ModelBrowser.Read(thing, property);
+                            var table = status == ValueStatus.Available ? ValueFormat.Table(value) : null;
+                            <tr class="@(_flash.Contains(property.Name) ? "flash" : "")" @key="property.Name">
+                                @if (table is { } rows)
+                                {
+                                    <td colspan="4">
+                                        <div style="display:flex;gap:10px;align-items:baseline">
+                                            <span>@property.Name</span>
+                                            <span class="mono muted small">@ValueFormat.TypeName(property.ValueType)</span>
+                                            <span class="muted small" style="margin-left:auto">@ValueFormat.When(changed)</span>
+                                        </div>
+                                        <div style="overflow-x:auto">
+                                            <table class="mini">
+                                                <tr>@foreach (string column in rows.Columns) {<th>@column</th>}</tr>
+                                                @foreach (IReadOnlyList<string> row in rows.Rows)
+                                                {
+                                                    <tr>@foreach (string cell in row) {<td>@cell</td>}</tr>
+                                                }
+                                            </table>
+                                        </div>
+                                    </td>
+                                }
+                                else
+                                {
+                                    <td>@property.Name</td>
+                                    <td class="value s-@status">@(status == ValueStatus.Available ? ValueFormat.Format(value) : status.ToString().ToLowerInvariant())</td>
+                                    <td class="mono muted small">@ValueFormat.TypeName(property.ValueType)</td>
+                                    <td class="muted small">@ValueFormat.When(changed)</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (ModelBrowser.Properties(thing).Count == 0)
+                {
+                    <div class="muted">No properties.</div>
+                }
+            </div>
+
+            <div class="panel">
+                <h2>Recent activity</h2>
+                @if (_activity.Count == 0)
+                {
+                    <div class="muted">Nothing since this page opened.</div>
+                }
+                else
+                {
+                    <table>
+                        @foreach ((DateTimeOffset when, string what) in _activity)
+                        {
+                            <tr><td class="muted small" style="width:90px">@when.ToLocalTime().ToString("HH:mm:ss")</td><td class="small">@what</td></tr>
+                        }
+                    </table>
+                }
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>Commands</h2>
+            @if (ModelBrowser.Commands(thing).Count == 0)
+            {
+                <div class="muted">No commands.</div>
+            }
+            @foreach (CommandView command in ModelBrowser.Commands(thing))
+            {
+                <div class="cmd" @key="command.Name">
+                    <div style="display:flex;align-items:center;gap:8px">
+                        <b>@command.Name</b>
+                        @if (command.Parameters.Count > 0)
+                        {
+                            <span class="muted small">@Counts(command)</span>
+                        }
+                        @if (_confirm == command.Name)
+                        {
+                            <button class="ghost" style="margin-left:auto" @onclick="() => _confirm = null">Cancel</button>
+                            <button style="background:var(--bad)" disabled="@(_running == command.Name)" @onclick="() => RunAsync(thing, command)">Confirm</button>
+                        }
+                        else
+                        {
+                            <button style="margin-left:auto" disabled="@(_running == command.Name)" @onclick="() => _confirm = command.Name">Run</button>
+                        }
+                    </div>
+                    @if (command.Parameters.Count > 0)
+                    {
+                        <div class="params">
+                            @foreach (ParameterInfo parameter in command.Parameters)
+                            {
+                                string key = $"{command.Name}.{parameter.Name}";
+                                <label>
+                                    @(parameter.Name)@(parameter.HasDefaultValue ? "" : " *")
+                                    @if (CommandRunner.Choices(parameter) is { } choices)
+                                    {
+                                        <select @onchange="e => _inputs[key] = e.Value?.ToString()">
+                                            <option value="">@(parameter.HasDefaultValue ? "(not set)" : "choose")</option>
+                                            @foreach (string choice in choices)
+                                            {
+                                                <option value="@choice">@choice</option>
+                                            }
+                                        </select>
+                                    }
+                                    else
+                                    {
+                                        <input type="text" placeholder="@CommandRunner.Hint(parameter)" @onchange="e => _inputs[key] = e.Value?.ToString()" />
+                                    }
+                                </label>
+                            }
+                        </div>
+                    }
+                    @if (_results.TryGetValue(command.Name, out (bool Ok, string Text) result))
+                    {
+                        <div class="result @(result.Ok ? "ok" : "bad")">@result.Text</div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string Id { get; set; } = string.Empty;
+
+    private ThingEntry? _entry;
+    private readonly Dictionary<string, string?> _inputs = [];
+    private readonly Dictionary<string, (bool Ok, string Text)> _results = [];
+    private readonly List<(DateTimeOffset When, string What)> _activity = [];
+    private readonly HashSet<string> _flash = [];
+    private string? _running;
+    private string? _confirm;
+
+    private static string Counts(CommandView command)
+    {
+        int required = command.Parameters.Count(p => !p.HasDefaultValue);
+        int optional = command.Parameters.Count - required;
+        return string.Join(", ", new[] { required > 0 ? $"{required} required" : null, optional > 0 ? $"{optional} optional" : null }.OfType<string>());
+    }
+
+    protected override void OnParametersSet() => _entry = Browser.Find(Uri.UnescapeDataString(Id));
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Runtime.Dispatched += OnDispatched;
+    }
+
+    private void OnDispatched(RuntimeEvent e)
+    {
+        if (_entry is null || e.ThingId != _entry.Thing.Id)
+        {
+            return;
+        }
+
+        string what = e switch
+        {
+            PropertyChanged c => $"{c.Property}: {Describe(c.Old)} → {Describe(c.New)}",
+            EventRaised r => $"event {r.Name}{(r.Payload is null ? "" : ": " + ValueFormat.Format(r.Payload))}",
+            _ => e.ToString(),
+        };
+        lock (_activity)
+        {
+            _activity.Insert(0, (e.Timestamp, what));
+            if (_activity.Count > 50)
+            {
+                _activity.RemoveAt(_activity.Count - 1);
+            }
+
+            if (e is PropertyChanged changed)
+            {
+                _flash.Add(changed.Property);
+            }
+        }
+
+        MarkDirty();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        lock (_activity)
+        {
+            _flash.Clear();
+        }
+    }
+
+    private static string Describe(ThingValue value) =>
+        value.Status == ValueStatus.Available ? ValueFormat.Format(value.Value) : value.Status.ToString().ToLowerInvariant();
+
+    private async Task RunAsync(Thing thing, CommandView command)
+    {
+        _confirm = null;
+        _running = command.Name;
+        try
+        {
+            Dictionary<string, string?> inputs = command.Parameters.ToDictionary(p => p.Name!, p => _inputs.GetValueOrDefault($"{command.Name}.{p.Name}"));
+            _results[command.Name] = (true, await CommandRunner.RunAsync(thing, command, inputs, CancellationToken.None));
+        }
+        catch (Exception ex)
+        {
+            Exception inner = ex is TargetInvocationException { InnerException: { } i } ? i : ex;
+            _results[command.Name] = (false, inner.Message);
+        }
+        finally
+        {
+            _running = null;
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        Runtime.Dispatched -= OnDispatched;
+        base.Dispose(disposing);
+    }
+}

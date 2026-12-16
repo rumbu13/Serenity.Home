@@ -1,0 +1,19 @@
+@if (Run is { } run)
+{
+    string color = run.Outcome switch
+    {
+        RunOutcome.Succeeded => "var(--ok)",
+        RunOutcome.Failed => "var(--bad)",
+        RunOutcome.Running => "var(--accent)",
+        _ => "var(--muted)",
+    };
+    <span style="color:@color" title="@run.Error">@run.Outcome.ToString().ToLowerInvariant()@(run.Error is { } e ? $": {e}" : "")</span>
+}
+else
+{
+    <span class="muted">—</span>
+}
+
+@code {
+    [Parameter] public AutomationRunRecord? Run { get; set; }
+}

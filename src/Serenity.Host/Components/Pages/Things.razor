@@ -1,0 +1,97 @@
+@page "/"
+@inherits LiveComponent
+@inject ModelBrowser Browser
+@inject SerenityRuntime Runtime
+
+<h1>Things</h1>
+<div class="sub">@Browser.Things.Count Things from @Providers.Count sources. Values update live.</div>
+
+<div class="toolbar">
+    <input type="search" placeholder="Search name, id, kind or path" @bind="_search" @bind:event="oninput" />
+    <button class="chip @(_provider is null ? "on" : "")" @onclick="() => _provider = null">All</button>
+    @foreach (string provider in Providers)
+    {
+        <button class="chip @(_provider == provider ? "on" : "")" @onclick="() => _provider = provider">@provider</button>
+    }
+</div>
+
+@if (string.IsNullOrWhiteSpace(_search) && _provider is null)
+{
+    <div class="panel">
+        @foreach (TreeNode root in Browser.Roots)
+        {
+            <TreeView Node="root" Open="true" Changed="_changed" />
+        }
+    </div>
+}
+else
+{
+    List<ThingEntry> matches = Matches().Take(300).ToList();
+    <div class="panel">
+        <table>
+            <thead><tr><th>Name</th><th>Kind</th><th>Path</th><th style="text-align:right">Value</th></tr></thead>
+            <tbody>
+                @foreach (ThingEntry entry in matches)
+                {
+                    <tr class="@(_changed.Contains(entry.Thing.Id) ? "flash" : "")" @key="entry.Thing.Id">
+                        <td><a href="@($"thing/{Uri.EscapeDataString(entry.Thing.Id)}")">@entry.Thing.Name</a></td>
+                        <td><span class="badge">@entry.Thing.Kind</span></td>
+                        <td class="mono muted small">@entry.Path</td>
+                        <td style="text-align:right"><MainValue Thing="entry.Thing" /></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (matches.Count == 0)
+        {
+            <div class="muted">Nothing matches.</div>
+        }
+    </div>
+}
+
+@code {
+    private string? _search;
+    private string? _provider;
+    private readonly HashSet<string> _changed = [];
+
+    private List<string> Providers => [.. Browser.Things.Select(t => t.Provider).Distinct().Order()];
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Runtime.Dispatched += OnDispatched;
+    }
+
+    private void OnDispatched(RuntimeEvent e)
+    {
+        lock (_changed)
+        {
+            _changed.Add(e.ThingId);
+        }
+
+        MarkDirty();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        lock (_changed)
+        {
+            _changed.Clear();
+        }
+    }
+
+    private IEnumerable<ThingEntry> Matches() => Browser.Things
+        .Where(t => _provider is null || t.Provider == _provider)
+        .Where(t => string.IsNullOrWhiteSpace(_search)
+            || t.Thing.Name.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || t.Thing.Id.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || t.Thing.Kind.Contains(_search, StringComparison.OrdinalIgnoreCase)
+            || t.Path.Contains(_search, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(t => t.Path, StringComparer.Ordinal);
+
+    protected override void Dispose(bool disposing)
+    {
+        Runtime.Dispatched -= OnDispatched;
+        base.Dispose(disposing);
+    }
+}

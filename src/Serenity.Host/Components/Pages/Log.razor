@@ -1,0 +1,67 @@
+@page "/log"
+@inherits LiveComponent
+@inject LogBuffer Buffer
+
+<h1>Log</h1>
+<div class="sub">The last @Buffer.Items.Count entries, newest first.</div>
+
+<div class="toolbar">
+    <input type="search" placeholder="Filter" @bind="_filter" @bind:event="oninput" />
+    <select @bind="_level">
+        <option value="Information">Information and up</option>
+        <option value="Warning">Warnings and errors</option>
+        <option value="Error">Errors only</option>
+    </select>
+    <button class="ghost" @onclick="() => _paused = !_paused">@(_paused ? "Resume" : "Pause")</button>
+</div>
+
+<div class="panel">
+    <table class="log">
+        <tbody>
+            @foreach (LogItem item in Items())
+            {
+                <tr>
+                    <td class="muted small mono" style="width:80px;white-space:nowrap">@item.Time.ToString("HH:mm:ss")</td>
+                    <td class="small lvl-@item.Level" style="width:80px">@item.Level</td>
+                    <td class="small muted" style="width:190px">@item.Category</td>
+                    <td class="small">@item.Message@if (item.Exception is { } ex) {<div class="lvl-Error small">@ex</div>}</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private string? _filter;
+    private LogLevel _level = LogLevel.Information;
+    private bool _paused;
+    private IReadOnlyList<LogItem> _snapshot = [];
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _snapshot = Buffer.Items;
+        Buffer.Added += OnAdded;
+    }
+
+    private void OnAdded(LogItem item)
+    {
+        if (!_paused)
+        {
+            _snapshot = Buffer.Items;
+            MarkDirty();
+        }
+    }
+
+    private IEnumerable<LogItem> Items() => _snapshot
+        .Where(i => i.Level >= _level)
+        .Where(i => string.IsNullOrWhiteSpace(_filter) || i.Message.Contains(_filter, StringComparison.OrdinalIgnoreCase) || i.Category.Contains(_filter, StringComparison.OrdinalIgnoreCase))
+        .Reverse()
+        .Take(500);
+
+    protected override void Dispose(bool disposing)
+    {
+        Buffer.Added -= OnAdded;
+        base.Dispose(disposing);
+    }
+}
