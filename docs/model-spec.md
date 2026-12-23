@@ -157,23 +157,31 @@ Something that happened (pressed, started, added). Not stored as state, no statu
 
 ### Values
 
-A property's value is a union:
+A property's value is a `Value<T>`: the value plus its status (`Available`, `Unknown`, `Unavailable`).
 
 ```csharp
-public sealed record Unknown;
-public sealed record Unavailable;
-public union Reading<T>(T, Unknown, Unavailable);
+if (temp.Value > 25) …                  // false when unknown or unavailable
+if (light.On) …                         // operator true: on and available
+if (!light.On) …                        // off and available; false when unknown
+double t = temp.Value.Or(20);           // explicit fallback
+if (temp.Value.TryGet(out double now)) …
+switch (temp.Value.Status) { … }
 ```
 
-- `Unknown`: no value yet, or the source says unknown.
-- `Unavailable`: the Thing or its source can't be reached (connection lost, device offline).
+- **Any comparison on a value that isn't available is false**, the same rule as C#'s lifted operators on `T?` (and
+  NetDaemon, and HA's numeric-state condition). Watch the negation: `!(temp.Value > 25)` is true when the sensor is
+  offline; write `temp.Value <= 25`.
+- Arithmetic on numbers works through extension operators. There is **no implicit conversion to `T`**: `.Or(x)` and
+  `TryGet` make the missing-value choice visible.
+- `Unknown`: no value yet, or the source says unknown. `Unavailable`: the Thing or its source can't be reached.
 - Every property starts `Unknown`. A provider losing its source makes all its Things `Unavailable`.
-- `Reading` is separate from `nullable`: `NowPlaying` is `null` (available, nothing playing) or `Unavailable`.
-- Each property also has `LastChanged`.
+- Status is separate from `nullable`: `NowPlaying` is available with `null` (nothing playing) or `Unavailable`.
+- Each property also has `LastChanged`. (A C# 15 union was considered and dropped: `Value<T>` reads better in
+  automations and keeps the same information.)
 
 ### Changes
 
-Every change carries `Old`, `New` (both `Reading<T>`), `Timestamp` and **`Origin`**: `Serenity` or `Other`.
+Every change carries `Old`, `New` (both `Value<T>`), `Timestamp` and **`Origin`**: `Serenity` or `Other`.
 
 - HA: from the event context (the user behind Serenity's token = `Serenity`). Requires a dedicated HA user for Serenity.
 - Other sources: `Serenity` when the change confirms a write or command Serenity sent to that Thing, else `Other`.
@@ -184,17 +192,24 @@ Values reported together are applied before any change fires. Changes are dispat
 
 ```csharp
 await light.SetAsync(l => { l.On = true; l.Level = 30; l.ColorTemperature = 2700; }, transition: 2.Seconds);
+if (!await light.TrySetAsync(l => l.Level = 30)) { … }
 ```
 
-- One write may set several writable properties of one Thing: one connector call, no flicker.
+- One write may set several writable properties of one Thing: one connector call, no flicker. Assignment exists only
+  inside a write; reading a property never writes.
 - **Options** (e.g. `transition`) are declared by the capabilities of the properties written.
 - A write completes when the source **reports the new values back**. Writing the current value completes
-  immediately. Not confirmed within 10 s → two retries (1 s, 5 s), then it fails and the notifier is told.
+  immediately. Not confirmed within 10 s → two retries (1 s, 5 s).
+- Then `SetAsync` throws `WriteFailedException` (naming the properties not confirmed and why); `TrySetAsync` returns
+  false and logs. A partial confirmation counts as failed. Cancellation throws `OperationCanceledException` in both.
+- **Notifications go out for unhandled failures only**: an exception that ends an automation run. A caught failure or a
+  `TrySetAsync` stays quiet.
 - Convenience such as `TurnOn()`, `TurnOff()`, `Open()` are extension methods over writes.
 
 ### Commands
 
-Run through the connector with the same retries. A returned task is the task Thing itself.
+`await immich.RestartAsync()` throws on failure; `await immich.Restart().TryExecuteAsync()` returns false. Same retries
+and notification rule as writes. A returned task is the task Thing itself.
 
 ## 9. Capabilities
 
@@ -272,22 +287,37 @@ Not discovered, created in code, otherwise ordinary Things (capabilities, trigge
 | Kind | Created by | Persistence |
 |---|---|---|
 | Tasks | connectors | memory (§10) |
-| MQTT entities | `MqttEntities` in automations; visible in HA | retained on the broker |
-| **Virtual Things** | `VirtualThings` in automations; local to Serenity (guest mode, house mode, override flags) | SQLite |
+| **Virtual Things** | `VirtualThings` in automations (guest mode, house mode, override flags) | a local file next to the Host |
 
-Virtual Things are writable from automations and from the dashboard.
+- Virtual Things are built from capabilities like any Thing, and are writable from automations and the dashboard.
+- **Optionally mirrored to Home Assistant** (`exposeToHomeAssistant: true`): published through MQTT discovery under one
+  HA device "Serenity", changes from HA accepted. MQTT is only a mirror: the local file is the source of truth, Serenity
+  republishes its values after a restart, and the Thing keeps working while the broker is down.
+- This replaces the separate `MqttEntities` API; the MQTT layer only translates capabilities to HA domain configs.
+- Their values never depend on an external service.
 
 ## 12. History
 
-- Serenity records every change of every property (and every event) in **one SQLite file** next to the Host, for all
-  sources. The same file holds virtual Things' values.
-- Retention 30 days by default. Numbers are downsampled after 7 days (5-minute average, min, max).
-- Serves dashboard charts and automation queries (average over a period, last time a value was true, how long it was
-  on). The SQLite file must be in the LXC backup.
+History goes to the existing **VictoriaMetrics** LXC, with **Grafana** for charts. Serenity talks to it through one
+small interface in Core, `IHistory` (write changes, query a range or an aggregate); nothing else knows the database.
+
+- **What is recorded:** numbers as they are; booleans as 0/1; enums as one series per value (1 for the current value,
+  0 for the others), the usual exporter pattern. Text, records and lists are not recorded (VictoriaMetrics stores
+  numbers only). Events are counted (`serenity_events_total`).
+- **How:** InfluxDB line protocol over HTTP, one series per Thing property, labelled with thing id, property, provider,
+  kind and unit. Written on every change, and **every value again each minute**, so a value that hasn't changed for
+  hours still shows (queries only look back a few minutes for the latest sample). Unavailable values are not written:
+  they show as gaps.
+- **When VictoriaMetrics is down:** writes are buffered in memory (bounded, oldest dropped) and sent later; queries
+  return "no data", never an exception into an automation.
+- **Retention** is VictoriaMetrics' own setting (`-retentionPeriod`). No downsampling: the free version doesn't do it,
+  and its compression makes raw data cheap for a house.
+- **Queries from automations:** helpers for the common cases (average/min/max over a period, last time a condition was
+  true, how long it was true today) plus a raw MetricsQL query for the rest.
 
 ## 13. Automation API principles
 
-- **Small core:** `Reading<T>`, `Changed`, `When(predicate, action, @for, mode)`, writes, commands, `Schedule`. The
+- **Small core:** `Value<T>`, `Changed`, `When(predicate, action, @for, mode)`, writes, commands, `Schedule`. The
   predicate gets a plain `T`; not available counts as false.
 - **Everything readable is an extension member** (C# 14 extension blocks), grouped by capability:
   `light.IsOn`, `light.WhenOn(…)`, `sensor.WhenOver(25, …)`, `door.IsOpen`, `dishwasher.WhenFinished(…)`,
@@ -327,7 +357,8 @@ An override for an id no longer discovered is reported as a warning.
 
 - Blazor in the Host, in-process. An HTTP/WebSocket API comes only when a second consumer exists.
 - Cards are chosen by capability; icon and wording by `purpose`/`quantity`; controls from writable properties and their
-  min/max/step/enum; charts from history; a "running now" view from tasks; availability from `Reading`.
+  min/max/step/enum; a "running now" view from tasks; availability from `Value<T>.Status`. Charts: Grafana panels
+  over VictoriaMetrics, embedded or linked, rather than our own chart code.
 - Virtual Things and MQTT entities appear like any other Thing.
 
 ## 16. Deferred
