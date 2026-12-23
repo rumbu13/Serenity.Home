@@ -301,9 +301,11 @@ Not discovered, created in code, otherwise ordinary Things (capabilities, trigge
 History goes to the existing **VictoriaMetrics** LXC, with **Grafana** for charts. Serenity talks to it through one
 small interface in Core, `IHistory` (write changes, query a range or an aggregate); nothing else knows the database.
 
-- **What is recorded:** numbers as they are; booleans as 0/1; enums as one series per value (1 for the current value,
-  0 for the others), the usual exporter pattern. Text, records and lists are not recorded (VictoriaMetrics stores
-  numbers only). Events are counted (`serenity_events_total`).
+- **What is recorded:** numbers as they are; booleans as 0/1; enums **and text** (a person's room or zone, a house mode)
+  as one series per value, the value in a label, 1 while current and 0 once it changes. Grafana's state timeline shows
+  these directly, and "where was Razvan at 14:00" is one query. A text property that keeps producing new values (a
+  media title) stops being recorded after 200 distinct values a day, with a warning, so it can't flood the database.
+  Records and lists are not recorded. Events are counted (`serenity_events_total`).
 - **How:** InfluxDB line protocol over HTTP, one series per Thing property, labelled with thing id, property, provider,
   kind and unit. Written on every change, and **every value again each minute**, so a value that hasn't changed for
   hours still shows (queries only look back a few minutes for the latest sample). Unavailable values are not written:
