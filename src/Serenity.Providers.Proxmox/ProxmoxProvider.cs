@@ -23,6 +23,10 @@ public sealed partial class ProxmoxProvider(
     public string Name => "Proxmox";
 
     /// <inheritdoc/>
+    public Serenity.Description.ProviderModel Describe(IReadOnlyList<ThingInfo> things, DateTimeOffset discoveredAt) =>
+        ProxmoxDescriber.Describe(Name, things, discoveredAt);
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ThingInfo>> DiscoverAsync(CancellationToken cancellationToken)
     {
         Dictionary<string, ThingInfo> things = new(StringComparer.Ordinal);

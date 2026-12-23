@@ -68,7 +68,7 @@ Listing both servers of a cluster is fine (duplicates are dropped) and keeps dis
 ## Run locally
 
 ```sh
-dotnet run --project src/Serenity.Discover   # after HA changes; commit src/Serenity.Model/Generated
+dotnet run --project src/Serenity.Discover   # after HA changes; commit model/*.json and src/Serenity.Model/Generated
 dotnet run --project src/Serenity.Host
 ```
 

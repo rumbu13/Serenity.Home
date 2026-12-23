@@ -100,13 +100,27 @@ internal static class HADiscovery
                 ("state_class", Attribute(state, "state_class")),
                 ("entity_category", entity.EntityCategory),
                 ("hidden", entity.HiddenBy is null ? null : "true"),
-                ("platform", entity.Platform)),
+                ("platform", entity.Platform),
+                ("domain", domain),
+                ("unit", Attribute(state, "unit_of_measurement")),
+                ("color_modes", ColorModes(state)),
+                ("features", Features(state))),
         };
     }
 
     // friendly_name is what HA shows (device name + entity name); the generator strips the device prefix.
     private static string EntityName(HAEntity entity, HAEntityState state) =>
         Attribute(state, "friendly_name") ?? entity.Name ?? entity.OriginalName ?? HAIds.ObjectIdOf(entity.EntityId);
+
+    private static string? ColorModes(HAEntityState state) =>
+        state.Attributes is not null && state.Attributes.TryGetValue("supported_color_modes", out JsonElement value) && value.ValueKind == JsonValueKind.Array
+            ? string.Join(",", value.EnumerateArray().Select(m => m.GetString()))
+            : null;
+
+    private static string? Features(HAEntityState state) =>
+        state.Attributes is not null && state.Attributes.TryGetValue("supported_features", out JsonElement value) && value.TryGetInt64(out long bits)
+            ? bits.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : null;
 
     private static string? Attribute(HAEntityState state, string name) =>
         state.Attributes is not null && state.Attributes.TryGetValue(name, out JsonElement value) && value.ValueKind == JsonValueKind.String

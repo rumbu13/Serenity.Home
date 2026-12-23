@@ -16,6 +16,10 @@ public sealed partial class UnifiProvider(IHttpClientFactory httpClientFactory, 
     public string Name => "Unifi";
 
     /// <inheritdoc/>
+    public Serenity.Description.ProviderModel Describe(IReadOnlyList<ThingInfo> things, DateTimeOffset discoveredAt) =>
+        UnifiDescriber.Describe(Name, things, discoveredAt);
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ThingInfo>> DiscoverAsync(CancellationToken cancellationToken)
     {
         UnifiApi api = new(httpClientFactory, options.Value);

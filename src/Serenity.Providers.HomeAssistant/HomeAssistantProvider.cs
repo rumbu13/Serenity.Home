@@ -36,6 +36,10 @@ public sealed class HomeAssistantProvider(IHAClient client) : IProvider
 
         return HADiscovery.Build(snapshot);
     }
+
+    /// <inheritdoc/>
+    public Serenity.Description.ProviderModel Describe(IReadOnlyList<ThingInfo> things, DateTimeOffset discoveredAt) =>
+        HADescriber.Describe(Name, things, discoveredAt);
 }
 
 /// <summary>Everything fetched from Home Assistant in one discovery run.</summary>

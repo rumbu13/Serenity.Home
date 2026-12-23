@@ -18,6 +18,14 @@ public sealed class BnrProvider(IHttpClientFactory httpClientFactory, IOptions<B
     public string Name => "Bnr";
 
     /// <inheritdoc/>
+    public Serenity.Description.ProviderModel Describe(IReadOnlyList<ThingInfo> things, DateTimeOffset discoveredAt)
+    {
+        Serenity.Description.TypeCollector types = new();
+        List<Serenity.Description.ThingDescription> described = [.. things.Select(t => new Serenity.Description.ThingBuilder(t, types).Build())];
+        return new(Name, discoveredAt) { Things = described, Types = types.UsedBy(described) };
+    }
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ThingInfo>> DiscoverAsync(CancellationToken cancellationToken)
     {
         BnrOptions settings = options.Value;

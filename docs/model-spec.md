@@ -1,7 +1,7 @@
 # Serenity model specification
 
-Status: agreed design, 2026-12-23. Nothing here is implemented yet unless the code says so. Replaces the earlier
-`ThingInfo` + hints representation.
+Status: agreed design, 2026-12-23. Step 1a (the description model, the catalog, the JSON files and their validation)
+is implemented in `src/Serenity.Core/Description`; the generator and runtime on this model come next.
 
 ## 1. Goals and principles
 
@@ -10,7 +10,8 @@ Serenity has two consumers: the **automation engine** and the **dashboard**. Eve
 1. **Everything is a Thing.** Floors, areas, devices, sensors, containers, services, people, rates, tasks.
 2. **The JSON is the contract.** A Thing's description holds everything needed to read it, write it, call it and
    subscribe to it. There are no hints and no source-specific metadata.
-3. **Only connectors know the sources.** How to call HA, Proxmox or UniFi stays inside the connector. Consumers talk to
+3. **Only connectors know the sources.** Each provider keeps its raw discovery (`ThingInfo`, with hints) private and
+   turns it into the public model with `IProvider.Describe`. How to call HA, Proxmox or UniFi stays inside the connector. Consumers talk to
    Serenity only: `read(id, property)`, `write(id, {property: value}, options)`, `execute(id, command, args)`,
    `subscribe(id, event)`.
 4. **One meaning, one name.** Shared concepts are described by **capabilities** from a fixed catalog, with the same
@@ -108,9 +109,16 @@ Units come from a **fixed list per quantity**. Providers convert at the source, 
 | voltage | V | data | B |
 | current | A | dataRate | bit/s |
 | percentage | % | money | ISO currency code (`RON`) |
-| duration | `duration` type, not a unit | | |
+| frequency | Hz | duration (as a number) | s |
+| apparentPower / reactivePower | VA / var | volume, weight | L, kg |
+| precipitation / intensity | mm, mm/h | signalStrength, soundPressure | dBm, dB |
+| concentration | µg/m³ | partsPerMillion | ppm |
+| angle | ° | colorTemperature | K |
+| irradiance | W/m² | airQualityIndex | (none) |
 
-A number without a quantity may carry no unit, or one of the units above.
+The full list, with the source units each one converts from, is `Quantities` in Core. A number without a quantity may
+carry no unit, or one of these units; another unit is a warning. A source sensor whose unit can't be converted keeps
+its own `State` and the kind `sensor.numeric`.
 
 ## 7. Members
 
@@ -195,7 +203,8 @@ A capability is a named, fixed contract of properties, commands and events, defi
 - A Thing declares the capabilities it implements and conforms **fully** (all members, same names and types). A light
   that can't dim doesn't declare `Level`.
 - **One instance per Thing.** A power strip with four outlets is four child Things.
-- Member names are unique across the whole catalog, so any combination can coexist.
+- Member names are unique across the whole catalog, so any combination can coexist. A Thing's own member may reuse a
+  catalog name when the Thing doesn't declare that capability (an Emby server's `Restart`).
 - Some capabilities take a **static argument** in the declaration: `quantity` (Measurement) or `purpose`
   (Contact, Detection, Cover…), each from a fixed list. The dashboard uses them for icon and wording.
 - Each capability names its **main property**. A Thing's main property is the main property of its first capability.
@@ -213,23 +222,33 @@ W = writable. Main property in bold.
 |---|---|---|---|
 | `OnOff` | | **`On`** bool W | |
 | `Level` | | **`Level`** int % W; write option `transition` | |
-| `Color` | | `ColorTemperature` int K W, `Color` Rgb? W; write option `transition` | |
-| `Measurement` | `quantity` | **`Value`** double (unit from the quantity) | |
-| `Battery` | | **`BatteryLevel`** int %, `BatteryLow` bool | |
+| `ColorTemperature` | | **`ColorTemperature`** int K W; write option `transition` | |
+| `Color` | | **`Color`** Rgb W; write option `transition` | |
+| `Measurement` | `quantity` | **`Value`** double (unit from the quantity; money: the currency) | |
+| `Battery` | | **`BatteryLevel`** int % | |
 | `Contact` | `purpose`: door, window, garage, gate, other | **`Open`** bool | |
-| `Detection` | `purpose`: motion, occupancy, smoke, leak, gas, vibration, other | **`Detected`** bool | |
+| `Detection` | `purpose`: motion, occupancy, smoke, leak, gas, vibration, sound, tamper, other | **`Detected`** bool | |
 | `Presence` | | **`Home`** bool, `Zone` string? | |
-| `Thermostat` | | **`CurrentTemperature`** °C, `TargetTemperature` °C W, `HvacMode` ThermostatMode W, `HvacAction` (idle, heating, cooling) | |
-| `Cover` | `purpose`: blind, shutter, curtain, garage, gate, awning | **`Position`** int % W, `Moving` bool | `Stop` |
+| `Thermostat` | | **`CurrentTemperature`** °C, `TargetTemperature` °C W, `HvacMode` ThermostatMode W, `HvacAction` HvacAction? | |
+| `Cover` | `purpose`: blind, shutter, curtain, awning, garage, gate, door, window, other | **`Position`** int % W, `Moving` bool | `Stop` |
 | `Lock` | | **`Locked`** bool W, `Jammed` bool | |
-| `MediaPlayer` | | **`PlayState`** PlayState W, `NowPlaying` MediaItem?, `MediaPosition` duration?, `Volume` int % W, `Muted` bool W | `Next`, `Previous`, `Seek(position)`, `Play(itemId)`; events `PlaybackStarted`, `PlaybackStopped` (MediaItem) |
+| `MediaPlayer` | | **`PlayState`** PlayState W, `NowPlaying` MediaItem?, `MediaPosition` duration? | events `PlaybackStarted`, `PlaybackStopped` (MediaItem) |
+| `Volume` | | **`Volume`** int % W, `Muted` bool W | |
 | `Connectivity` | | **`Connected`** bool, `LastSeen` datetime? | |
 | `Lifecycle` | | **`Running`** bool W (true = start, false = graceful stop) | `Restart`, `ForceStop` |
-| `Resources` | | `Cpu` %, `Memory` %, `Disk` %, `Uptime` duration | |
+| `Resources` | | **`Cpu`** %, `Memory` %, `Disk` %, `Uptime` duration | |
 | `Button` | | | event **`Pressed`** (Press?: single, double, long) |
 | `Update` | | **`UpdateAvailable`** bool, `InstalledVersion`, `LatestVersion` | `Install` → Task |
 | `Notifier` | | | `Send(message, title?)` |
-| `Progress` | | **`Status`** TaskStatus, `Percent` int %?, `Activity` string, `Started` datetime, `Remaining` duration? | `Cancel` (where supported); event `Finished` |
+| `Progress` | | **`Status`** TaskStatus, `Percent` int %?, `Activity` string, `Started` datetime, `Remaining` duration? | event `Finished` (TaskStatus) |
+
+Changes from the first draft, made while mapping the real sources: colour is split into `ColorTemperature` and `Color`
+(most lights have only one); volume is its own capability (not every player has it); `Battery` has no `BatteryLow`;
+`MediaPlayer` has no commands (next track, seek and play-item differ per source and stay the Thing's own); `Cancel` is
+a task's own command where the source supports it.
+
+Catalog types: `PlayState` (Off, Idle, Playing, Paused), `MediaItem` (Id?, Title, Type?, Artist?, SeriesTitle?,
+Season?, Episode?, Year?, Duration?), `ThermostatMode`, `HvacAction`, `TaskStatus`, `Press`, `Rgb`.
 
 Values that fit no capability stay as the Thing's own members with the source's meaning (HA `number`/`select`
 entities, Proxmox snapshots, UniFi ports). The catalog grows only when a real Thing needs a new capability.
@@ -239,7 +258,7 @@ entities, Proxmox snapshots, UniFi ports). The catalog grows only when a real Th
 Long-running work is a **task**: a runtime-only Thing.
 
 - Kind `task`, relation `partOf` the Thing it works on, capability `Progress`
-  (`Status`: Running, Succeeded, Failed, Cancelled).
+  (`Status`: Running, Succeeded, Failed, Cancelled), and its own `Cancel` command where the source can cancel.
 - Every Thing has `Tasks` (running) and the event `TaskStarted(task)`. Commands that start work return the task.
 - Finished tasks stay **24 h or the last 50 per Thing**, in memory.
 - Sources: Proxmox tasks (backup, snapshot, migrate, start/stop), HA update installs, appliance cycles that report

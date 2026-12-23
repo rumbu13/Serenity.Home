@@ -11,4 +11,10 @@ public interface IProvider
 
     /// <summary>Describes everything the source exposes.</summary>
     Task<IReadOnlyList<ThingInfo>> DiscoverAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Turns the raw discovery into the public model (<c>model/&lt;provider&gt;.json</c>): names fixed, relations from
+    /// the fixed set, capabilities instead of the source's own names. Hints stay private to the provider.
+    /// </summary>
+    global::Serenity.Description.ProviderModel Describe(IReadOnlyList<ThingInfo> things, DateTimeOffset discoveredAt);
 }

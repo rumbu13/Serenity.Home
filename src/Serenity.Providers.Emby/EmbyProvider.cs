@@ -17,6 +17,10 @@ public sealed class EmbyProvider(IHttpClientFactory httpClientFactory, IOptions<
     public string Name => "Emby";
 
     /// <inheritdoc/>
+    public Serenity.Description.ProviderModel Describe(IReadOnlyList<ThingInfo> things, DateTimeOffset discoveredAt) =>
+        EmbyDescriber.Describe(Name, things, discoveredAt);
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<ThingInfo>> DiscoverAsync(CancellationToken cancellationToken)
     {
         EmbyOptions settings = options.Value;
