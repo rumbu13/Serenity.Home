@@ -1,0 +1,317 @@
+# Serenity model specification
+
+Status: agreed design, 2026-12-23. Nothing here is implemented yet unless the code says so. Replaces the earlier
+`ThingInfo` + hints representation.
+
+## 1. Goals and principles
+
+Serenity has two consumers: the **automation engine** and the **dashboard**. Everything below exists to serve them.
+
+1. **Everything is a Thing.** Floors, areas, devices, sensors, containers, services, people, rates, tasks.
+2. **The JSON is the contract.** A Thing's description holds everything needed to read it, write it, call it and
+   subscribe to it. There are no hints and no source-specific metadata.
+3. **Only connectors know the sources.** How to call HA, Proxmox or UniFi stays inside the connector. Consumers talk to
+   Serenity only: `read(id, property)`, `write(id, {property: value}, options)`, `execute(id, command, args)`,
+   `subscribe(id, event)`.
+4. **One meaning, one name.** Shared concepts are described by **capabilities** from a fixed catalog, with the same
+   names and units for every source.
+5. **Simple first.** One developer, a hobby. Add structure only when a real Thing needs it.
+
+## 2. Pipeline
+
+```
+Provider.Discover → model/<provider>.json  (committed)
+                    model/overrides.json   (hand-written, never overwritten)
+                         ↓
+                    Generator (offline, reads only these files) → src/Serenity.Model/Generated/*.g.cs
+```
+
+- **Discover** contacts the sources and writes one JSON file per provider. If a source is down, its last file stays,
+  so its Things don't disappear from the code.
+- **Generate** reads only the files and needs no network.
+- **Connectors** run their own discovery at runtime to map ids to source calls; the JSON is not read at runtime.
+
+## 3. Thing
+
+| Field | Type | Rule |
+|---|---|---|
+| `id` | string | unique, stable, prefixed by provider: `ha:light.office`, `pve:pve1/lxc/105`, `unifi:client/aa:bb:…` |
+| `name` | identifier | code-safe PascalCase, fixed by the provider: `OfficeSwitch` |
+| `displayName` | string | the source's own text: `Office Switch` |
+| `kind` | string | what it is: `area`, `light`, `lxc`, `player`, `task`. Decides where it sits in the tree. **One kind = one shape** per provider |
+| `role` | enum | `normal` (default), `diagnostic`, `config`. Diagnostic and config Things are never absorbed into their parent |
+| `hidden` | bool | hidden in the source (default false). Loses ties; dashboard hides it by default |
+| `capabilities` | list | see §9 |
+| `relations` | list | see §5 |
+| `properties`, `commands`, `events` | lists | see §7 |
+| `description` | string? | optional human text |
+
+Things with no capabilities (areas, floors) are fine: they are places in the tree.
+
+## 4. Names
+
+- `name` on Things, properties, commands, parameters and events is a code-safe identifier set by the provider:
+  PascalCase for members (`TargetTemperature`), camelCase for parameters (`position`). Diacritics stripped
+  (`Răzvan` → `Razvan`), apostrophes dropped.
+- `displayName` keeps the source's words for the dashboard.
+- **Capability members always use the catalog's names.** A light's HA `state` is `On`, never `State` too.
+- Uniqueness: member names are unique within a Thing. Thing names may repeat in the house; the generator resolves
+  clashes in the tree (parent prefix in flat indexes) and fails on a clash among siblings of the same kind.
+
+## 5. Relations
+
+A relation is `{ "type": <relation>, "target": <thing id> }`. The set is fixed:
+
+| Relation | Meaning | Examples |
+|---|---|---|
+| `partOf` | is a component of | HA entity → device, node → cluster, task → the Thing it works on |
+| `locatedIn` | is physically in | device → area, area → floor |
+| `hostedBy` | runs on | LXC/VM → node, Emby → its LXC |
+| `connectedTo` | network uplink | UniFi client → switch or AP, switch → gateway |
+| `label` | tagged with | anything → label Thing |
+
+- **Tree placement:** a Thing goes under its `partOf` target, else `locatedIn`, else `hostedBy`. At most one target per
+  relation type, except `label`. Exception kept from today: a Thing's own `locatedIn` wins over its `partOf` when they
+  differ (a light outside, its switch inside).
+- At runtime every Thing exposes `Parent` and `Children` (tree), so queries by place work:
+  `model.House.UpperFloor.All<IOnOff>()`.
+- Labels become constants (`Labels.CR2032`) and `Thing.Labels`; they are not generated as Things.
+
+## 6. Types
+
+Every value (property, parameter, return, event payload) has exactly one type.
+
+| Type | JSON | Notes |
+|---|---|---|
+| primitive | `{ "primitive": "int", "unit": "%", "min": 0, "max": 100, "step": 1 }` | `bool`, `int`, `long`, `double`, `decimal`, `string`, `guid`, `datetime` (with offset), `date`, `time`, `duration`, `uri`. `unit/min/max/step` only for numbers |
+| enum | `{ "ref": "PlayState" }` | defined once: `{ "enum": "PlayState", "values": ["Idle", "Playing", "Paused"] }` |
+| record | `{ "ref": "MediaItem" }` | defined once: `{ "record": "MediaItem", "members": [ { "name", "type" } ] }`; may not contain itself |
+| list | `{ "list": <type> }` | |
+| map | `{ "map": { "key": <string or enum>, "value": <type> } }` | |
+| nullable | `{ "nullable": <type> }` | the value may legitimately be empty; on a parameter it also means **optional** (left out) |
+
+- Named types (enum, record) belong to a provider (`types` section of its JSON) or to the **capability catalog**
+  (`PlayState`, `MediaItem`, `ThermostatMode`), which is shared by all providers.
+- Same name with a different structure → the generator fails.
+
+### Units
+
+Units come from a **fixed list per quantity**. Providers convert at the source, so every temperature in Serenity is
+°C and every power is W.
+
+| Quantity | Unit | Quantity | Unit |
+|---|---|---|---|
+| temperature | °C | illuminance | lx |
+| humidity | % | pressure | hPa |
+| power | W | speed | km/h |
+| energy | kWh | distance | m |
+| voltage | V | data | B |
+| current | A | dataRate | bit/s |
+| percentage | % | money | ISO currency code (`RON`) |
+| duration | `duration` type, not a unit | | |
+
+A number without a quantity may carry no unit, or one of the units above.
+
+## 7. Members
+
+### Property
+
+```json
+{ "name": "Level", "type": { "primitive": "int", "unit": "%", "min": 0, "max": 100 },
+  "writable": true, "capability": "Level", "description": "Brightness" }
+```
+
+- `writable`: consumers can set it. The **connector** decides which source calls a write needs (HA `light.turn_on`,
+  `number.set_value`, a Proxmox start).
+- `capability`: set when the property belongs to a capability.
+
+### Command
+
+```json
+{ "name": "Snapshot", "parameters": [ { "name": "name", "type": { "primitive": "string" } },
+                                      { "name": "description", "type": { "nullable": { "primitive": "string" } } } ],
+  "returns": { "ref": "Task" }, "description": "Take a snapshot" }
+```
+
+- Commands are **real actions** (Restart, Snapshot, Cancel, Seek). Changing a value is a property write, not a command.
+- Nullable parameters are optional; an explicit null can't be sent.
+- `returns` is optional. A command that starts long work returns the **task** (§10).
+
+### Event
+
+```json
+{ "name": "PlaybackStarted", "payload": { "ref": "MediaItem" }, "capability": "MediaPlayer" }
+```
+
+Something that happened (pressed, started, added). Not stored as state, no status. Payload optional.
+
+## 8. Runtime semantics
+
+### Values
+
+A property's value is a union:
+
+```csharp
+public sealed record Unknown;
+public sealed record Unavailable;
+public union Reading<T>(T, Unknown, Unavailable);
+```
+
+- `Unknown`: no value yet, or the source says unknown.
+- `Unavailable`: the Thing or its source can't be reached (connection lost, device offline).
+- Every property starts `Unknown`. A provider losing its source makes all its Things `Unavailable`.
+- `Reading` is separate from `nullable`: `NowPlaying` is `null` (available, nothing playing) or `Unavailable`.
+- Each property also has `LastChanged`.
+
+### Changes
+
+Every change carries `Old`, `New` (both `Reading<T>`), `Timestamp` and **`Origin`**: `Serenity` or `Other`.
+
+- HA: from the event context (the user behind Serenity's token = `Serenity`). Requires a dedicated HA user for Serenity.
+- Other sources: `Serenity` when the change confirms a write or command Serenity sent to that Thing, else `Other`.
+
+Values reported together are applied before any change fires. Changes are dispatched in order on one queue.
+
+### Writes
+
+```csharp
+await light.SetAsync(l => { l.On = true; l.Level = 30; l.ColorTemperature = 2700; }, transition: 2.Seconds);
+```
+
+- One write may set several writable properties of one Thing: one connector call, no flicker.
+- **Options** (e.g. `transition`) are declared by the capabilities of the properties written.
+- A write completes when the source **reports the new values back**. Writing the current value completes
+  immediately. Not confirmed within 10 s → two retries (1 s, 5 s), then it fails and the notifier is told.
+- Convenience such as `TurnOn()`, `TurnOff()`, `Open()` are extension methods over writes.
+
+### Commands
+
+Run through the connector with the same retries. A returned task is the task Thing itself.
+
+## 9. Capabilities
+
+A capability is a named, fixed contract of properties, commands and events, defined in a **single catalog in Core**.
+
+- A Thing declares the capabilities it implements and conforms **fully** (all members, same names and types). A light
+  that can't dim doesn't declare `Level`.
+- **One instance per Thing.** A power strip with four outlets is four child Things.
+- Member names are unique across the whole catalog, so any combination can coexist.
+- Some capabilities take a **static argument** in the declaration: `quantity` (Measurement) or `purpose`
+  (Contact, Detection, Cover…), each from a fixed list. The dashboard uses them for icon and wording.
+- Each capability names its **main property**. A Thing's main property is the main property of its first capability.
+- In C#, each capability is an interface (`IOnOff`, `ILevel`). Queries and reusable code use the interfaces.
+
+```json
+"capabilities": [ { "name": "Contact", "purpose": "door" }, { "name": "Battery" } ]
+```
+
+### Catalog (v1)
+
+W = writable. Main property in bold.
+
+| Capability | Argument | Properties | Commands / events |
+|---|---|---|---|
+| `OnOff` | | **`On`** bool W | |
+| `Level` | | **`Level`** int % W; write option `transition` | |
+| `Color` | | `ColorTemperature` int K W, `Color` Rgb? W; write option `transition` | |
+| `Measurement` | `quantity` | **`Value`** double (unit from the quantity) | |
+| `Battery` | | **`BatteryLevel`** int %, `BatteryLow` bool | |
+| `Contact` | `purpose`: door, window, garage, gate, other | **`Open`** bool | |
+| `Detection` | `purpose`: motion, occupancy, smoke, leak, gas, vibration, other | **`Detected`** bool | |
+| `Presence` | | **`Home`** bool, `Zone` string? | |
+| `Thermostat` | | **`CurrentTemperature`** °C, `TargetTemperature` °C W, `HvacMode` ThermostatMode W, `HvacAction` (idle, heating, cooling) | |
+| `Cover` | `purpose`: blind, shutter, curtain, garage, gate, awning | **`Position`** int % W, `Moving` bool | `Stop` |
+| `Lock` | | **`Locked`** bool W, `Jammed` bool | |
+| `MediaPlayer` | | **`PlayState`** PlayState W, `NowPlaying` MediaItem?, `MediaPosition` duration?, `Volume` int % W, `Muted` bool W | `Next`, `Previous`, `Seek(position)`, `Play(itemId)`; events `PlaybackStarted`, `PlaybackStopped` (MediaItem) |
+| `Connectivity` | | **`Connected`** bool, `LastSeen` datetime? | |
+| `Lifecycle` | | **`Running`** bool W (true = start, false = graceful stop) | `Restart`, `ForceStop` |
+| `Resources` | | `Cpu` %, `Memory` %, `Disk` %, `Uptime` duration | |
+| `Button` | | | event **`Pressed`** (Press?: single, double, long) |
+| `Update` | | **`UpdateAvailable`** bool, `InstalledVersion`, `LatestVersion` | `Install` → Task |
+| `Notifier` | | | `Send(message, title?)` |
+| `Progress` | | **`Status`** TaskStatus, `Percent` int %?, `Activity` string, `Started` datetime, `Remaining` duration? | `Cancel` (where supported); event `Finished` |
+
+Values that fit no capability stay as the Thing's own members with the source's meaning (HA `number`/`select`
+entities, Proxmox snapshots, UniFi ports). The catalog grows only when a real Thing needs a new capability.
+
+## 10. Tasks
+
+Long-running work is a **task**: a runtime-only Thing.
+
+- Kind `task`, relation `partOf` the Thing it works on, capability `Progress`
+  (`Status`: Running, Succeeded, Failed, Cancelled).
+- Every Thing has `Tasks` (running) and the event `TaskStarted(task)`. Commands that start work return the task.
+- Finished tasks stay **24 h or the last 50 per Thing**, in memory.
+- Sources: Proxmox tasks (backup, snapshot, migrate, start/stop), HA update installs, appliance cycles that report
+  progress, Emby scheduled tasks.
+- Not in the JSON or the generated code; `task` and `Progress` are in the catalog so the shape is known.
+
+## 11. Runtime-only Things
+
+Not discovered, created in code, otherwise ordinary Things (capabilities, triggers, history, dashboard):
+
+| Kind | Created by | Persistence |
+|---|---|---|
+| Tasks | connectors | memory (§10) |
+| MQTT entities | `MqttEntities` in automations; visible in HA | retained on the broker |
+| **Virtual Things** | `VirtualThings` in automations; local to Serenity (guest mode, house mode, override flags) | SQLite |
+
+Virtual Things are writable from automations and from the dashboard.
+
+## 12. History
+
+- Serenity records every change of every property (and every event) in **one SQLite file** next to the Host, for all
+  sources. The same file holds virtual Things' values.
+- Retention 30 days by default. Numbers are downsampled after 7 days (5-minute average, min, max).
+- Serves dashboard charts and automation queries (average over a period, last time a value was true, how long it was
+  on). The SQLite file must be in the LXC backup.
+
+## 13. Automation API principles
+
+- **Small core:** `Reading<T>`, `Changed`, `When(predicate, action, @for, mode)`, writes, commands, `Schedule`. The
+  predicate gets a plain `T`; not available counts as false.
+- **Everything readable is an extension member** (C# 14 extension blocks), grouped by capability:
+  `light.IsOn`, `light.WhenOn(…)`, `sensor.WhenOver(25, …)`, `door.IsOpen`, `dishwasher.WhenFinished(…)`,
+  `2.Minutes`, `20.Degrees`. Users add their own the same way in `Serenity.Automations`.
+- Extensions attach to capability interfaces, so one `WhenOn` covers every source.
+- No Rx in the core. `Changed.ToObservable()` may be added for the rare case that needs it.
+- Run modes (Restart, Ignore, Parallel), retries and notifications stay as built.
+
+## 14. JSON files
+
+`model/<provider>.json`:
+
+```json
+{
+  "provider": "HomeAssistant",
+  "discoveredAt": "2026-12-23T16:00:00+02:00",
+  "types": [ { "enum": "FanPreset", "values": ["Auto", "Sleep"] } ],
+  "things": [
+    { "id": "ha:area.office", "name": "Office", "displayName": "Office", "kind": "area",
+      "relations": [ { "type": "locatedIn", "target": "ha:floor.upper_floor" } ] },
+    { "id": "ha:light.office", "name": "OfficeSwitch", "displayName": "Office Switch", "kind": "light",
+      "capabilities": [ { "name": "OnOff" }, { "name": "Level" } ],
+      "relations": [ { "type": "partOf", "target": "ha:device.abc123" } ],
+      "properties": [
+        { "name": "On", "type": { "primitive": "bool" }, "writable": true, "capability": "OnOff" },
+        { "name": "Level", "type": { "primitive": "int", "unit": "%", "min": 0, "max": 100 }, "writable": true, "capability": "Level" }
+      ] }
+  ]
+}
+```
+
+`model/overrides.json`: hand corrections applied on top of discovery, matched by `id`. May set `name`,
+`displayName`, `kind`, `role`, `hidden`, relations, capability arguments (`purpose`, `quantity`), or `exclude: true`.
+An override for an id no longer discovered is reported as a warning.
+
+## 15. Dashboard
+
+- Blazor in the Host, in-process. An HTTP/WebSocket API comes only when a second consumer exists.
+- Cards are chosen by capability; icon and wording by `purpose`/`quantity`; controls from writable properties and their
+  min/max/step/enum; charts from history; a "running now" view from tasks; availability from `Reading`.
+- Virtual Things and MQTT entities appear like any other Thing.
+
+## 16. Deferred
+
+HTTP/WebSocket API; several instances of one capability on a Thing; cross-source merging of the same physical device;
+Rx; explicit null parameters.
