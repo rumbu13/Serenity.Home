@@ -69,8 +69,12 @@ Listing both servers of a cluster is fine (duplicates are dropped) and keeps dis
 
 ```sh
 dotnet run --project src/Serenity.Discover   # after HA changes; commit model/*.json and src/Serenity.Model/Generated
+dotnet run --project src/Serenity.Discover -- --browse   # only rebuild the model browser from model/*.json, no sources needed
 dotnet run --project src/Serenity.Host
 ```
+
+Every Discover run also writes `artifacts/discover/model.html`: a page to browse the model (Things, the tree,
+capabilities, types and problems) with filters by provider, kind, capability, purpose or quantity, role and text.
 
 ## Interface
 
