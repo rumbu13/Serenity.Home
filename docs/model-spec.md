@@ -1,7 +1,8 @@
 # Serenity model specification
 
 Status: agreed design, 2026-12-23. Step 1a (the description model, the catalog, the JSON files and their validation)
-is implemented in `src/Serenity.Core/Description`; the generator and runtime on this model come next.
+is implemented in `src/Serenity.Core/Description`. **The project is on hold since 2026-12-23** (see the README); the
+generator and runtime on this model were not started.
 
 ## 1. Goals and principles
 

@@ -1,5 +1,17 @@
 # Serenity
 
+> **On hold since 2026-12-23.** Not maintained: there isn't time to keep a house engine running next to Home Assistant.
+> The house runs on plain Home Assistant; small custom components fill gaps (e.g. BNR rates) when needed.
+>
+> Where it stopped:
+> - **Working:** runtime, automations, HA, Proxmox, UniFi, Emby, BNR connectors, MQTT entities, web UI (`main`).
+> - **Step 1a of the new model done:** description model, capability catalog, `model/<provider>.json`, validation and
+>   the model browser (`dotnet run --project src/Serenity.Discover -- --browse`).
+> - **Not started:** step 1b (generator and runtime on the new model), virtual Things, history.
+> - The agreed design is in `docs/model-spec.md`. Open question when it was paused: history in SQLite (as HA does) with
+>   VictoriaMetrics as an optional export. The real reason to resume would be composition: one Thing per physical
+>   object across sources (a Frigate camera plus its UniFi client), which HA can't do.
+
 A strongly typed, queryable model of the house (Home Assistant, Proxmox, UniFi, MQTT, services, online data) with automations written in C#.
 
 ```csharp
